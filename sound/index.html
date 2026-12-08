@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>大聲公集氣大作戰</title>
+  <meta name="claude:search" content="大聲公集氣大作戰是一款注音發音練習的聲控對戰遊戲，玩家對著目標注音持續發聲 1 到 10 秒來集氣攻擊，可單人闖關或輪流對戰。畫面為深色科技風格，有集氣條、血量與關卡進度，並提供一鍵模擬測試與老師判定命中按鈕。類似課堂發音練習或語音集氣對戰遊戲。">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #070b16;
+      color: #f8fafc;
+      font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    /* 橫式三段結構：頂部控制列 + 中央競技場 + 底部儀表板 */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    /* 嚴格互動層級：所有控制列與按鈕都在 z-index: 100 且保證可點 */
+    .ui-layer {
+      position: relative;
+      z-index: 100;
+      pointer-events: auto;
+    }
+
+    button {
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input[type="text"] {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    input[type="range"] {
+      cursor: pointer;
+      touch-action: pan-x;
+    }
+
+    /* 關閉的彈窗強制徹底隱藏，絕不殘留遮擋點擊 */
+    .modal-hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    /* 競技場深色霓虹網格背景 */
+    .arena-bg {
+      position: relative;
+      z-index: 1;
+      background-color: #0b1121;
+      background-image:
+        radial-gradient(circle at 24% 52%, rgba(34, 211, 238, 0.15) 0%, transparent 45%),
+        radial-gradient(circle at 76% 52%, rgba(244, 63, 94, 0.15) 0%, transparent 45%),
+        linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 30px 30px, 30px 30px;
+    }
+
+    /* 街機立體按鈕回饋 */
+    .btn-3d {
+      transition: transform 0.08s ease, filter 0.12s ease, background-color 0.12s ease;
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(2px) scale(0.97);
+    }
+
+    /* 角色動畫 */
+    @keyframes idleFloat {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-7px) scale(1.02); }
+    }
+    .anim-idle { animation: idleFloat 2.4s ease-in-out infinite; }
+
+    @keyframes chargeVib {
+      0%, 100% { transform: translateY(-4px) scale(1.06, 0.95); }
+      50% { transform: translateY(-10px) scale(0.96, 1.08); }
+    }
+    .anim-charge { animation: chargeVib 0.18s ease-in-out infinite; }
+
+    @keyframes dashRight {
+      0% { transform: translateX(0) scale(1); }
+      35% { transform: translateX(36px) scale(1.12, 0.9); }
+      100% { transform: translateX(0) scale(1); }
+    }
+    @keyframes dashLeft {
+      0% { transform: translateX(0) scale(1); }
+      35% { transform: translateX(-36px) scale(1.12, 0.9); }
+      100% { transform: translateX(0) scale(1); }
+    }
+    .anim-dash-right { animation: dashRight 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-dash-left { animation: dashLeft 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes hitKnockRight {
+      0% { transform: translateX(0); filter: brightness(1); }
+      20% { transform: translateX(26px) rotate(8deg) scale(0.85, 1.18); filter: brightness(2.8); }
+      60% { transform: translateX(-6px) rotate(-4deg); filter: brightness(1.3); }
+      100% { transform: translateX(0) rotate(0); filter: brightness(1); }
+    }
+    @keyframes hitKnockLeft {
+      0% { transform: translateX(0); filter: brightness(1); }
+      20% { transform: translateX(-26px) rotate(-8deg) scale(0.85, 1.18); filter: brightness(2.8); }
+      60% { transform: translateX(6px) rotate(4deg); filter: brightness(1.3); }
+      100% { transform: translateX(0) rotate(0); filter: brightness(1); }
+    }
+    .anim-hit-right { animation: hitKnockRight 0.5s ease-out; }
+    .anim-hit-left { animation: hitKnockLeft 0.5s ease-out; }
+
+    /* MISS 閃避動畫 */
+    @keyframes dodgeRight {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      35% { transform: translate(22px, -16px) rotate(12deg) scale(0.95); }
+      70% { transform: translate(24px, -10px) rotate(6deg) scale(0.96); }
+    }
+    @keyframes dodgeLeft {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      35% { transform: translate(-22px, -16px) rotate(-12deg) scale(0.95); }
+      70% { transform: translate(-24px, -10px) rotate(-6deg) scale(0.96); }
+    }
+    .anim-dodge-right { animation: dodgeRight 0.6s ease-out; }
+    .anim-dodge-left { animation: dodgeLeft 0.6s ease-out; }
+
+    /* 畫面震動 */
+    @keyframes shakeMicro {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-2px, 2px); }
+      50% { transform: translate(2px, -2px); }
+      75% { transform: translate(-2px, -1px); }
+    }
+    .shake-micro { animation: shakeMicro 0.16s linear infinite; }
+
+    @keyframes shakeHit {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-10px, 6px); }
+      40% { transform: translate(10px, -6px); }
+      60% { transform: translate(-7px, -4px); }
+      80% { transform: translate(7px, 4px); }
+    }
+    .shake-hit { animation: shakeHit 0.42s ease-out; }
+
+    /* 彩虹滿載進度條 */
+    @keyframes rainbowShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .rainbow-bar {
+      background: linear-gradient(90deg, #f43f5e, #fbbf24, #34d399, #22d3ee, #a855f7, #f43f5e);
+      background-size: 300% 100%;
+      animation: rainbowShift 0.85s linear infinite;
+    }
+
+    /* 漂浮傷害數字 */
+    @keyframes floatDamage {
+      0% { opacity: 0; transform: translate(-50%, 14px) scale(0.5); }
+      22% { opacity: 1; transform: translate(-50%, -18px) scale(1.18); }
+      75% { opacity: 1; transform: translate(-50%, -34px) scale(1.02); }
+      100% { opacity: 0; transform: translate(-50%, -60px) scale(0.95); }
+    }
+    .damage-pop {
+      animation: floatDamage 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      text-shadow: 0 3px 0 #090d1a, 0 0 14px rgba(251, 191, 36, 0.85);
+    }
+
+    /* 錄音發光脈衝 */
+    @keyframes micPulse {
+      0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.8); }
+      70% { box-shadow: 0 0 0 14px rgba(244, 63, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+    }
+    .mic-recording { animation: micPulse 1s infinite; }
+
+    /* 慶祝紙花 */
+    @keyframes confettiFall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(340px) rotate(540deg); opacity: 0; }
+    }
+    .confetti-piece {
+      position: absolute;
+      width: 10px;
+      height: 14px;
+      border-radius: 3px;
+      animation: confettiFall 2.2s ease-in infinite;
+    }
+
+    .bottom-dock {
+      max-height: 44vh;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- ==================== 1. 頂部控制列 (z-index: 100, pointer-events: auto) ==================== -->
+    <header class="ui-layer shrink-0 w-full bg-[#111827] border-b-2 border-slate-700 px-2.5 sm:px-4 py-1.5 shadow-xl">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+
+        <!-- 左：標題與關卡 -->
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-purple-500 to-rose-500 flex items-center justify-center shadow shrink-0">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m-4-13v8m8-8v8M4 10v4m16-4v4" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-sm sm:text-base font-black text-white leading-none">大聲公集氣大作戰</h1>
+              <span class="px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[10px] font-black">1-10s Auto</span>
+            </div>
+            <div id="headerStageText" class="text-[11px] font-bold text-cyan-300 leading-tight">🏆 單人闖關・第 1 / 4 關</div>
+          </div>
+        </div>
+
+        <!-- 中左：目標發音大字卡 -->
+        <div class="flex items-center gap-1.5 bg-slate-950 border-2 border-amber-400 rounded-2xl px-2.5 py-1 shadow-[0_0_12px_rgba(251,191,36,0.25)]">
+          <div class="leading-tight">
+            <div class="text-[10px] font-black text-amber-300 flex items-center gap-1">
+              <span>🎯 目標發音</span>
+              <span id="lockTag" class="hidden px-1 rounded bg-rose-500 text-white text-[9px]">🔒鎖定</span>
+            </div>
+            <div id="targetWordDisplay" class="text-xl sm:text-2xl font-black text-white tracking-wider leading-none mt-0.5">ㄚ</div>
+          </div>
+          <button id="btnPlayStd" type="button" class="btn-3d px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black">
+            🔊 示範
+          </button>
+          <button id="btnRandomWord" type="button" class="btn-3d px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs font-black">
+            🔄 換題
+          </button>
+        </div>
+
+        <!-- 中右：獨立大按鈕「目標秒數設定器 (1～10 秒)」 -->
+        <div class="ui-layer flex flex-wrap items-center gap-1.5 bg-slate-950 border-2 border-cyan-400 rounded-2xl px-2.5 py-1 shadow-[0_0_14px_rgba(34,211,238,0.28)]">
+          <button id="btnDurMinus" type="button" aria-label="減少1秒" class="btn-3d w-8 h-8 rounded-xl bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 border border-cyan-400/70 text-cyan-300 font-black text-lg flex items-center justify-center">
+            －
+          </button>
+          <div class="px-1.5 text-center leading-tight min-w-[72px]">
+            <div class="text-[9px] font-black text-cyan-300">⏱️ 肺活量目標</div>
+            <div class="text-sm sm:text-base font-black text-white">目標：<span id="headerDurValue" class="text-amber-400">2</span> 秒</div>
+          </div>
+          <button id="btnDurPlus" type="button" aria-label="增加1秒" class="btn-3d w-8 h-8 rounded-xl bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 border border-cyan-400/70 text-cyan-300 font-black text-lg flex items-center justify-center">
+            ＋
+          </button>
+          <div class="h-6 w-px bg-slate-700 mx-0.5 hidden sm:block"></div>
+          <div class="flex items-center gap-1">
+            <button type="button" data-dur="1" class="dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-200 border border-slate-600">1s</button>
+            <button type="button" data-dur="2" class="dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-cyan-400 text-slate-950 border border-cyan-200">2s</button>
+            <button type="button" data-dur="3" class="dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-200 border border-slate-600">3s</button>
+            <button type="button" data-dur="5" class="dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-200 border border-slate-600">5s</button>
+            <button type="button" data-dur="8" class="dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-200 border border-slate-600">8s</button>
+            <button type="button" data-dur="10" class="dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-200 border border-slate-600">10s</button>
+          </div>
+        </div>
+
+        <!-- 右：模式切換 / 題庫設定 / 音效 -->
+        <div class="flex items-center gap-1.5">
+          <button id="btnModeToggle" type="button" class="btn-3d px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black">
+            🎮 單人闖關
+          </button>
+          <button id="btnOpenSettings" type="button" class="btn-3d px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-400/60 text-cyan-200 text-xs font-black">
+            ⚙️ 題庫/設定
+          </button>
+          <button id="btnMute" type="button" class="btn-3d w-9 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-sm font-black flex items-center justify-center" aria-label="切換音效">
+            🔊
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 2. 中央橫式競技場主舞台 ==================== -->
+    <main id="arenaStage" class="arena-bg flex-1 w-full relative overflow-hidden flex flex-col justify-between px-3 sm:px-6 py-2">
+
+      <!-- 角色正後方集氣光環 Canvas (z-index: 15, pointer-events: none) -->
+      <canvas id="auraCanvas" class="absolute inset-0 w-full h-full" style="z-index: 15; pointer-events: none;"></canvas>
+
+      <!-- 攻擊雷射與粒子爆裂 Canvas (z-index: 20, pointer-events: none) -->
+      <canvas id="fxCanvas" class="absolute inset-0 w-full h-full" style="z-index: 20; pointer-events: none;"></canvas>
+
+      <!-- 雙方血條與回合標籤 -->
+      <div class="relative max-w-6xl w-full mx-auto grid grid-cols-12 items-start gap-2" style="z-index: 30; pointer-events: none;">
+        <!-- 1P HP -->
+        <div class="col-span-5 space-y-1">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-black">
+            <span class="text-cyan-300 truncate">🎧 聲波精靈 (1P)</span>
+            <span id="p1HpText" class="text-white">200 / 200</span>
+          </div>
+          <div class="w-full h-4 bg-slate-900/90 rounded-full p-0.5 border border-cyan-400/60 overflow-hidden">
+            <div id="p1HpBar" class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-300" style="width: 100%;"></div>
+          </div>
+          <div id="p1StageBadge" class="hidden inline-block px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400 text-cyan-200 text-[11px] font-black">
+            ⚡ 集氣中…
+          </div>
+        </div>
+
+        <!-- 中央回合標籤 -->
+        <div class="col-span-2 flex flex-col items-center text-center">
+          <div id="turnBadge" class="px-2.5 py-1 rounded-full bg-cyan-500/25 border border-cyan-400 text-cyan-200 text-[11px] font-black whitespace-nowrap">
+            ⚡ 1P 回合
+          </div>
+          <button id="btnSwitchTurn" type="button" class="ui-layer hidden mt-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400 text-amber-300 text-[10px] font-black">
+            ⇄ 換人回合
+          </button>
+        </div>
+
+        <!-- 2P / BOSS HP -->
+        <div class="col-span-5 space-y-1">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-black">
+            <span id="p2NameText" class="text-rose-300 truncate">☁️ 第1關・雲朵怪</span>
+            <span id="p2HpText" class="text-white">120 / 120</span>
+          </div>
+          <div class="w-full h-4 bg-slate-900/90 rounded-full p-0.5 border border-rose-400/60 overflow-hidden">
+            <div id="p2HpBar" class="h-full rounded-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-300" style="width: 100%;"></div>
+          </div>
+          <div class="flex justify-end">
+            <div id="p2StageBadge" class="hidden inline-block px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400 text-rose-200 text-[11px] font-black">
+              ⚡ 右側集氣中…
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中央：左右雙方角色 SVG (z-index: 25, pointer-events: none) -->
+      <div class="relative max-w-6xl w-full mx-auto grid grid-cols-2 items-center my-auto" style="z-index: 25; pointer-events: none;">
+        <!-- 左側 1P 聲波精靈 -->
+        <div class="relative flex items-center justify-center h-28 sm:h-40">
+          <div id="p1CharWrap" class="relative w-24 h-24 sm:w-36 sm:h-36 flex items-center justify-center">
+            <svg id="p1Svg" viewBox="0 0 140 140" class="w-full h-full anim-idle drop-shadow-[0_8px_16px_rgba(34,211,238,0.55)]">
+              <path d="M28 92 Q8 106 16 122 L50 108 Z" fill="#f43f5e" />
+              <circle cx="42" cy="40" r="14" fill="#22d3ee" />
+              <circle cx="98" cy="40" r="14" fill="#22d3ee" />
+              <circle cx="70" cy="72" r="38" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="3.5" />
+              <path d="M28 66 A42 42 0 0 1 112 66" fill="none" stroke="#fbbf24" stroke-width="8" stroke-linecap="round" />
+              <rect x="20" y="54" width="14" height="26" rx="7" fill="#f43f5e" stroke="#fff" stroke-width="2.5" />
+              <rect x="106" y="54" width="14" height="26" rx="7" fill="#f43f5e" stroke="#fff" stroke-width="2.5" />
+              <ellipse cx="70" cy="82" rx="22" ry="15" fill="#e0f2fe" />
+              <circle cx="55" cy="64" r="6" fill="#0f172a" />
+              <circle cx="85" cy="64" r="6" fill="#0f172a" />
+              <circle cx="57" cy="62" r="2.2" fill="#fff" />
+              <circle cx="87" cy="62" r="2.2" fill="#fff" />
+              <path d="M60 82 Q70 94 80 82" fill="#f43f5e" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+              <circle cx="44" cy="76" r="5.5" fill="#fb7185" opacity="0.65" />
+              <circle cx="96" cy="76" r="5.5" fill="#fb7185" opacity="0.65" />
+            </svg>
+            <div id="p1DamageText" class="hidden absolute -top-4 left-1/2 whitespace-nowrap font-black text-lg sm:text-2xl text-amber-300"></div>
+          </div>
+        </div>
+
+        <!-- 右側 Boss / 2P -->
+        <div class="relative flex items-center justify-center h-28 sm:h-40">
+          <div id="p2CharWrap" class="relative w-24 h-24 sm:w-36 sm:h-36 flex items-center justify-center">
+            <div id="p2SvgSlot" class="w-full h-full anim-idle"></div>
+            <div id="p2DamageText" class="hidden absolute -top-4 left-1/2 whitespace-nowrap font-black text-lg sm:text-2xl text-amber-300"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 舞台底部：PBS 正向鼓勵與即時辨識狀態列 (z-index: 100) -->
+      <div class="ui-layer max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 bg-slate-950/92 border border-slate-700 rounded-2xl px-3 py-1.5">
+        <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-black">
+          <span class="text-cyan-300">🎤 辨識結果：<span id="liveHeardText" class="text-white">等待發聲…</span></span>
+          <span class="text-slate-600 hidden sm:inline">｜</span>
+          <span id="pbsBannerText" class="text-amber-300">✨ 調整好上方目標秒數，開啟自動收音後直接開口就能集氣！</span>
+        </div>
+        <button id="btnTeacherHit" type="button" class="btn-3d px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black shadow">
+          ✅ 老師判定命中
+        </button>
+      </div>
+    </main>
+
+    <!-- ==================== 3. 底部雙軌分離式儀表板與操控面板 (z-index: 100) ==================== -->
+    <section class="ui-layer bottom-dock shrink-0 w-full bg-[#111827] border-t-2 border-slate-700 px-2.5 sm:px-4 py-2">
+      <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
+
+        <!-- 軌道 A：🔊 音量威力 (dB → ATK) -->
+        <div class="lg:col-span-4 bg-slate-900/95 rounded-2xl p-2.5 border border-slate-700 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-black text-cyan-300">軌道 A｜🔊 音量威力 ＝ 攻擊力 (ATK)</div>
+              <div class="text-[10px] font-bold text-slate-400">聲音越宏亮，基礎攻擊力越高 (10～60)</div>
+            </div>
+            <div class="text-right leading-none">
+              <div class="text-lg font-black text-amber-400">ATK <span id="atkDisplay">10</span></div>
+              <div class="text-[11px] font-bold text-cyan-300 mt-0.5"><span id="dbDisplay">35</span> dB</div>
+            </div>
+          </div>
+          <div class="w-full h-3.5 bg-slate-950 rounded-full p-0.5 border border-slate-700 overflow-hidden">
+            <div id="dbBar" class="h-full rounded-full transition-all duration-75 bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500" style="width: 8%;"></div>
+          </div>
+          <div class="flex justify-between text-[10px] font-black text-slate-400">
+            <span>35dB → ATK 10</span>
+            <span>65dB → ATK 35</span>
+            <span>95dB → ATK 60</span>
+          </div>
+        </div>
+
+        <!-- 中央操控區：全自動聲控開關 + 判定模式 + 一鍵模擬測試 -->
+        <div class="lg:col-span-4 bg-slate-900/95 rounded-2xl p-2.5 border border-slate-700 flex flex-col justify-between gap-1.5">
+          <div id="autoStatusBanner" class="text-[11px] font-black text-center py-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-300">
+            ⚪ 點擊下方啟動「全自動免手動收音」
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnMicToggle" type="button" class="btn-3d py-2 px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow">
+              <span id="micDot" class="w-2.5 h-2.5 rounded-full bg-slate-900 inline-block"></span>
+              <span id="micBtnLabel">🎙️ 啟動自動收音</span>
+            </button>
+            <button id="btnJudgeToggle" type="button" class="btn-3d py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/70 text-amber-200 text-xs font-black truncate">
+              🎯 發音辨識模式
+            </button>
+          </div>
+
+          <div id="micNotice" class="hidden text-[10px] font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 rounded-lg px-2 py-1 text-center">
+            💡 麥克風未啟用或環境不支援，可直接使用下方一鍵模擬測試！
+          </div>
+
+          <!-- 免麥克風一鍵模擬測試 -->
+          <div class="bg-slate-950/85 rounded-xl px-2.5 py-1.5 border border-slate-800 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-black">
+              <span class="text-slate-300">🎚️ 模擬音量滑桿</span>
+              <span class="text-amber-300"><span id="simDbText">75</span> dB（ATK <span id="simAtkText">43</span>）</span>
+            </div>
+            <input id="simDbSlider" type="range" min="35" max="95" value="75" class="w-full accent-amber-400 h-2" />
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btnSimHit" type="button" class="btn-3d py-1.5 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black">
+                🧪 自動模擬：命中(跑滿)
+              </button>
+              <button id="btnSimMiss" type="button" class="btn-3d py-1.5 px-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[11px] font-black">
+                🧪 自動模擬：發音MISS
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 軌道 B：🌬️ 肺活量持續 (目前秒數 / 設定目標秒數 → 倍率 1.0x～2.5x) -->
+        <div class="lg:col-span-4 bg-slate-900/95 rounded-2xl p-2.5 border border-slate-700 flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-black text-amber-300">軌道 B｜🌬️ 肺活量持續 ＝ 蓄力倍率</div>
+              <div class="text-[10px] font-bold text-slate-400">撐滿設定秒數自動觸發 🌈 彩虹大絕 (×2.5)</div>
+            </div>
+            <div class="text-right leading-none">
+              <div class="text-lg font-black text-amber-400"><span id="secDisplay">0.0</span> / <span id="targetDurDisplay">2.0</span> 秒</div>
+              <div class="text-[11px] font-bold text-emerald-300 mt-0.5">倍率 <span id="multDisplay">×1.0</span></div>
+            </div>
+          </div>
+          <div class="relative w-full h-3.5 bg-slate-950 rounded-full p-0.5 border border-slate-700 overflow-hidden">
+            <div id="secBar" class="h-full rounded-full transition-all duration-75 bg-gradient-to-r from-cyan-400 to-amber-400" style="width: 0%;"></div>
+            <div class="absolute top-0 bottom-0 left-[40%] w-0.5 bg-white/50"></div>
+            <div class="absolute top-0 bottom-0 left-[85%] w-0.5 bg-amber-300/80"></div>
+          </div>
+          <div class="flex justify-between text-[10px] font-black">
+            <span class="text-cyan-300">0% 青藍 ×1.0</span>
+            <span class="text-amber-200">40% 金黃 ×1.5</span>
+            <span class="text-amber-400">85%+ 🌈大絕 ×2.5</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== 題庫／自訂發音與靈敏度設定 Modal (z-index: 200) ==================== -->
+  <div id="settingsModal" class="modal-hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3" style="z-index: 200;">
+    <div class="bg-[#111827] border-2 border-cyan-400/60 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <h2 class="text-lg sm:text-xl font-black text-white">⚙️ 自訂發音題目、關卡與收音靈敏度</h2>
+        <button id="btnCloseSettings" type="button" class="btn-3d w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black">✕</button>
+      </div>
+
+      <!-- 自訂文字／注音鎖定 -->
+      <div class="bg-slate-900 rounded-2xl p-4 border border-amber-400/40 space-y-3">
+        <div class="text-sm font-black text-amber-300">✏️ 輸入任意國字、詞彙或注音（支援模糊比對，如 ㄚ→啊/阿、ㄇㄚ→媽/馬）</div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="customInput" type="text" placeholder="輸入國字或注音，按 Enter 或點鎖定…" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-600 text-white font-bold focus:outline-none focus:border-cyan-400" />
+          <button id="btnLockCustom" type="button" class="btn-3d px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm whitespace-nowrap">
+            🔒 鎖定練習
+          </button>
+          <button id="btnUnlockRandom" type="button" class="btn-3d px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-black text-sm whitespace-nowrap">
+            🎲 隨機出題
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-slate-400">⚡ 內建題庫快選（單音、疊字、生活常用詞，點擊立即鎖定）：</div>
+          <div id="quickChipsContainer" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div id="customFeedback" class="text-xs font-bold text-cyan-300">目前狀態：隨機出題中</div>
+      </div>
+
+      <!-- 選擇闖關頭目 -->
+      <div class="space-y-2">
+        <div class="text-sm font-black text-cyan-300">🏆 單人闖關・快速選擇關卡頭目</div>
+        <div id="stageSelectGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+      </div>
+
+      <!-- 麥克風收音靈敏度 -->
+      <div class="space-y-2">
+        <div class="text-sm font-black text-emerald-300">🎚️ 麥克風收音靈敏度（3 段）</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-sens="low" class="sens-btn btn-3d py-2 rounded-xl border border-slate-700 bg-slate-900 text-xs font-black text-slate-300">🛡️ 低（抗噪）</button>
+          <button type="button" data-sens="mid" class="sens-btn btn-3d py-2 rounded-xl border-2 border-amber-400 bg-amber-950/60 text-xs font-black text-white">⭐ 中（標準）</button>
+          <button type="button" data-sens="high" class="sens-btn btn-3d py-2 rounded-xl border border-slate-700 bg-slate-900 text-xs font-black text-slate-300">🌱 高（輕聲友善）</button>
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-1">
+        <button id="btnSaveSettings" type="button" class="btn-3d px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-black text-sm">
+          ✅ 完成並返回對戰
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 過關／勝利勳章慶祝 Modal (z-index: 200) ==================== -->
+  <div id="victoryModal" class="modal-hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" style="z-index: 200;">
+    <div class="relative bg-[#111827] border-4 border-amber-400 rounded-3xl w-full max-w-md p-6 text-center space-y-4 shadow-[0_0_45px_rgba(251,191,36,0.35)] overflow-hidden">
+      <div id="confettiContainer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+      <div class="relative z-10 space-y-3">
+        <div id="victoryBadgeIcon" class="text-6xl">🏅</div>
+        <div id="victoryBadgeName" class="inline-block px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-400 text-amber-300 text-xs font-black">
+          解鎖勳章：元氣發聲小達人
+        </div>
+        <h2 id="victoryTitle" class="text-2xl font-black text-white">🎉 恭喜過關！</h2>
+        <p id="victoryDesc" class="text-sm font-bold text-slate-300">你的聲音充滿力量與自信，太棒了！</p>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-slate-900 rounded-xl p-2.5 border border-cyan-500/30">
+            <div class="text-[10px] font-bold text-slate-400">最高分貝</div>
+            <div class="text-lg font-black text-cyan-300"><span id="statMaxDb">0</span> dB</div>
+          </div>
+          <div class="bg-slate-900 rounded-xl p-2.5 border border-amber-500/30">
+            <div class="text-[10px] font-bold text-slate-400">最長持續</div>
+            <div class="text-lg font-black text-amber-300"><span id="statMaxSec">0.0</span> 秒</div>
+          </div>
+          <div class="bg-slate-900 rounded-xl p-2.5 border border-emerald-500/30">
+            <div class="text-[10px] font-bold text-slate-400">正確命中</div>
+            <div class="text-lg font-black text-emerald-300"><span id="statHits">0</span> 次</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap justify-center gap-2.5 pt-1">
+          <button id="btnNextStage" type="button" class="btn-3d px-6 py-3 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-sm">
+            🚀 挑戰下一關
+          </button>
+          <button id="btnReplayStage" type="button" class="btn-3d px-5 py-3 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm">
+            🔁 再玩一次
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================
+       * 1. 題庫（單音、疊字、生活常用詞）、模糊比對與 4 大頭目
+       * ========================================================= */
+      const PRESET_WORDS = ['ㄚ', 'ㄛ', 'ㄜ', 'ㄧ', 'ㄨ', '爸爸', '媽媽', '狗狗', '你好', '謝謝', '喝水', '加油'];
+
+      const FUZZY_MAP = {
+        'ㄚ': ['ㄚ', '啊', '阿', '呀', '哈', '呵', '啞'],
+        'ㄛ': ['ㄛ', '喔', '哦', '噢', '歐', '偶', '握'],
+        'ㄜ': ['ㄜ', '鵝', '餓', '額', '俄', '呃', '惡'],
+        'ㄧ': ['ㄧ', '一', '衣', '醫', '依', '椅', '意', '伊', '以', '易', '咿'],
+        'ㄨ': ['ㄨ', '烏', '屋', '五', '午', '舞', '物', '無', '吳', '嗚'],
+        'ㄅㄚ': ['八', '巴', '吧', '爸', '拔', '把', '霸'],
+        'ㄇㄚ': ['媽', '麻', '馬', '罵', '嗎', '瑪'],
+        '爸爸': ['爸', '八', '巴', '吧'],
+        '媽媽': ['媽', '麻', '馬', '嗎'],
+        '狗狗': ['狗', '夠', '購', '構'],
+      };
+
+      const SPEAK_ALIAS = {
+        'ㄚ': '阿', 'ㄛ': '喔', 'ㄜ': '鵝', 'ㄧ': '衣', 'ㄨ': '烏',
+        'ㄅㄚ': '爸', 'ㄇㄚ': '媽',
+      };
+
+      const BOSS_STAGES = [
+        {
+          id: 1, name: '☁️ 第1關・雲朵怪', hp: 120, aiMin: 10, aiMax: 18,
+          badgeIcon: '☁️', badgeName: '雲朵破風勳章',
+          voice: '太棒了！恭喜打敗雲朵怪，獲得雲朵破風勳章！',
+          svg: `<svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-[0_8px_16px_rgba(125,211,252,0.55)]">
+            <circle cx="46" cy="80" r="26" fill="#e0f2fe"/><circle cx="94" cy="80" r="26" fill="#e0f2fe"/>
+            <circle cx="70" cy="60" r="33" fill="#f0f9ff" stroke="#38bdf8" stroke-width="3.5"/>
+            <rect x="44" y="78" width="52" height="26" rx="13" fill="#f0f9ff"/>
+            <circle cx="56" cy="70" r="6" fill="#0f172a"/><circle cx="84" cy="70" r="6" fill="#0f172a"/>
+            <circle cx="58" cy="68" r="2" fill="#fff"/><circle cx="86" cy="68" r="2" fill="#fff"/>
+            <path d="M62 84 Q70 91 78 84" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="42" cy="78" r="6" fill="#fb7185" opacity="0.65"/><circle cx="98" cy="78" r="6" fill="#fb7185" opacity="0.65"/>
+          </svg>`,
+        },
+        {
+          id: 2, name: '🐉 第2關・泡泡龍', hp: 180, aiMin: 15, aiMax: 24,
+          badgeIcon: '🫧', badgeName: '肺活量勇者勳章',
+          voice: '好厲害！你打敗了泡泡龍，解鎖肺活量勇者勳章！',
+          svg: `<svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-[0_8px_16px_rgba(52,211,153,0.55)]">
+            <polygon points="48,36 58,18 68,36" fill="#fbbf24"/><polygon points="72,36 82,18 92,36" fill="#fbbf24"/>
+            <circle cx="70" cy="76" r="40" fill="#10b981" stroke="#d1fae5" stroke-width="3.5"/>
+            <ellipse cx="70" cy="92" rx="22" ry="14" fill="#a7f3d0"/>
+            <circle cx="54" cy="66" r="6.5" fill="#0f172a"/><circle cx="86" cy="66" r="6.5" fill="#0f172a"/>
+            <circle cx="56" cy="64" r="2.2" fill="#fff"/><circle cx="88" cy="64" r="2.2" fill="#fff"/>
+            <path d="M58 84 Q70 94 82 84" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="114" cy="48" r="10" fill="#67e8f9" opacity="0.7" stroke="#fff" stroke-width="2"/>
+          </svg>`,
+        },
+        {
+          id: 3, name: '🦁 第3關・雷鳴獅', hp: 250, aiMin: 20, aiMax: 30,
+          badgeIcon: '⚡', badgeName: '雷鳴聲波大師',
+          voice: '太強了！恭喜擊敗雷鳴獅，你成為了雷鳴聲波大師！',
+          svg: `<svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-[0_8px_18px_rgba(251,191,36,0.6)]">
+            <circle cx="70" cy="74" r="46" fill="#f59e0b" stroke="#fef08a" stroke-width="4" stroke-dasharray="14 6"/>
+            <circle cx="70" cy="74" r="34" fill="#fbbf24"/>
+            <circle cx="56" cy="68" r="6" fill="#0f172a"/><circle cx="84" cy="68" r="6" fill="#0f172a"/>
+            <circle cx="58" cy="66" r="2" fill="#fff"/><circle cx="86" cy="66" r="2" fill="#fff"/>
+            <polygon points="64,78 76,78 70,84" fill="#9a3412"/>
+            <path d="M60 88 Q70 96 80 88" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>`,
+        },
+        {
+          id: 4, name: '🐋 第4關・彩虹巨鯨', hp: 330, aiMin: 24, aiMax: 36,
+          badgeIcon: '👑', badgeName: '傳說彩虹歌神',
+          voice: '不可思議！你擊敗了彩虹巨鯨，獲得傳說彩虹歌神皇冠！',
+          svg: `<svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-[0_8px_22px_rgba(168,85,247,0.65)]">
+            <polygon points="46,34 56,14 70,28 84,14 94,34" fill="#fbbf24" stroke="#fff" stroke-width="2.5"/>
+            <ellipse cx="70" cy="78" rx="46" ry="36" fill="#8b5cf6" stroke="#f5d0fe" stroke-width="4"/>
+            <path d="M32 88 Q70 112 108 88" fill="#e0e7ff"/>
+            <circle cx="52" cy="70" r="6.5" fill="#0f172a"/><circle cx="88" cy="70" r="6.5" fill="#0f172a"/>
+            <circle cx="54" cy="68" r="2.2" fill="#fff"/><circle cx="90" cy="68" r="2.2" fill="#fff"/>
+            <path d="M58 84 Q70 94 82 84" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>`,
+        },
+      ];
+
+      const P2_SVG = `<svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-[0_8px_16px_rgba(244,63,94,0.55)]">
+        <ellipse cx="48" cy="30" rx="11" ry="24" fill="#fb7185" transform="rotate(-12 48 30)"/>
+        <ellipse cx="92" cy="30" rx="11" ry="24" fill="#fb7185" transform="rotate(12 92 30)"/>
+        <circle cx="70" cy="76" r="38" fill="#f43f5e" stroke="#ffe4e6" stroke-width="3.5"/>
+        <ellipse cx="70" cy="84" rx="20" ry="14" fill="#ffe4e6"/>
+        <circle cx="56" cy="66" r="5.5" fill="#0f172a"/><circle cx="84" cy="66" r="5.5" fill="#0f172a"/>
+        <circle cx="58" cy="64" r="2" fill="#fff"/><circle cx="86" cy="64" r="2" fill="#fff"/>
+        <path d="M60 84 Q70 94 80 84" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+      </svg>`;
+
+      const SENS_MAP = {
+        low: { threshold: 56, boost: 0.8 },
+        mid: { threshold: 46, boost: 1.0 },
+        high: { threshold: 39, boost: 1.3 },
+      };
+
+      /* =========================================================
+       * 2. 遊戲狀態
+       * ========================================================= */
+      const state = {
+        mode: 'single',         // 'single' | 'pvp'
+        judgeMode: 'full',      // 'full' | 'volume'
+        stageIdx: 0,
+        sens: 'mid',
+        muted: false,
+        targetDuration: 2,      // 1 ~ 10 秒整數，預設 2 秒
+
+        currentWord: 'ㄚ',
+        lockedWord: null,
+
+        p1MaxHp: 200,
+        p1Hp: 200,
+        p2MaxHp: 120,
+        p2Hp: 120,
+        turn: 1,
+
+        autoListening: false,
+        autoPaused: false,
+        isCharging: false,
+        silenceMs: 0,
+        isSimAutoRunning: false,
+        isBusy: false,
+
+        liveDb: 35,
+        maxDb: 35,
+        dbSamples: [],
+        sustainSec: 0,
+        lastFrameTs: 0,
+        transcript: '',
+
+        stats: { maxDb: 0, maxSec: 0, hits: 0 },
+      };
+
+      /* =========================================================
+       * 3. 音訊、語音辨識與 Canvas 資源
+       * ========================================================= */
+      let audioCtx = null;
+      let mediaStream = null;
+      let analyser = null;
+      let recognition = null;
+      let micRaf = null;
+      let simRaf = null;
+      let chargeBeepTimer = null;
+
+      const $ = (id) => document.getElementById(id);
+      const auraCanvas = $('auraCanvas');
+      const auraCtx = auraCanvas.getContext('2d');
+      const fxCanvas = $('fxCanvas');
+      const fxCtx = fxCanvas.getContext('2d');
+
+      let auraRunning = false;
+      let suctionParticles = [];
+      let shockwaves = [];
+      let lastShockTs = 0;
+
+      /* =========================================================
+       * 4. 工具函式：分貝→ATK、秒數→倍率、音效合成、語音朗讀
+       * ========================================================= */
+      function dbToAtk(db) {
+        const clamped = Math.max(35, Math.min(95, db));
+        return Math.round(10 + ((clamped - 35) / 60) * 50);
+      }
+
+      function secToMult(sec) {
+        const ratio = sec / Math.max(1, state.targetDuration);
+        if (ratio >= 0.85) return 2.5;
+        if (ratio >= 0.4) return 1.5;
+        return 1.0;
+      }
+
+      function getAudioCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, dur = 0.12, type = 'sine', vol = 0.1, delay = 0) {
+        if (state.muted) return;
+        try {
+          const ctx = getAudioCtx();
+          if (!ctx) return;
+          const t0 = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t0);
+          gain.gain.setValueAtTime(vol, t0);
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur);
+        } catch (e) {}
+      }
+
+      function sfxClickConfirm() {
+        playTone(660, 0.07, 'triangle', 0.1, 0);
+        playTone(880, 0.09, 'sine', 0.08, 0.06);
+      }
+
+      function sfxChargeTick(sec) {
+        if (state.muted || state.autoListening) return;
+        const ratio = sec / Math.max(1, state.targetDuration);
+        const base = ratio >= 0.85 ? 760 : ratio >= 0.4 ? 520 : 340;
+        playTone(base + Math.min(180, ratio * 180), 0.08, 'sine', 0.05, 0);
+      }
+
+      function sfxHit(isUlt) {
+        if (isUlt) {
+          [523, 659, 784, 1046, 1318].forEach((f, i) => playTone(f, 0.22, 'sawtooth', 0.09, i * 0.06));
+        } else {
+          playTone(420, 0.12, 'triangle', 0.12, 0);
+          playTone(720, 0.16, 'sine', 0.11, 0.09);
+        }
+      }
+
+      function sfxMissWhoosh() {
+        playTone(320, 0.18, 'sine', 0.08, 0);
+        playTone(190, 0.24, 'sine', 0.06, 0.1);
+      }
+
+      function speakText(text, rate = 1.0) {
+        if (state.muted || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'zh-TW';
+          u.rate = rate;
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+
+      /* =========================================================
+       * 5. 目標秒數設定器 (1～10 秒) 立即生效
+       * ========================================================= */
+      function setTargetDuration(newSec, withSound = true) {
+        const clamped = Math.max(1, Math.min(10, Math.round(Number(newSec) || 2)));
+        state.targetDuration = clamped;
+
+        $('headerDurValue').textContent = String(clamped);
+        $('targetDurDisplay').textContent = clamped.toFixed(1);
+
+        // 高亮對應快選按鈕
+        document.querySelectorAll('.dur-btn').forEach((btn) => {
+          const isActive = Number(btn.dataset.dur) === clamped;
+          btn.className = isActive
+            ? 'dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-cyan-400 text-slate-950 border border-cyan-200 shadow-[0_0_10px_rgba(34,211,238,0.6)]'
+            : 'dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-200 border border-slate-600 hover:bg-slate-700';
+        });
+
+        // 同步更新目前進度條比例
+        if (state.sustainSec > 0) {
+          stepChargeUI(state.liveDb);
+        }
+        updateAutoStatusUI();
+        if (withSound) sfxClickConfirm();
+      }
+
+      /* =========================================================
+       * 6. 角色正後方 3 階段集氣光環 Canvas (依 targetDuration 等比縮放)
+       * ========================================================= */
+      function resizeCanvases() {
+        const rect = $('arenaStage').getBoundingClientRect();
+        auraCanvas.width = Math.max(300, Math.floor(rect.width));
+        auraCanvas.height = Math.max(200, Math.floor(rect.height));
+        fxCanvas.width = auraCanvas.width;
+        fxCanvas.height = auraCanvas.height;
+      }
+
+      function startAuraLoop() {
+        if (auraRunning) return;
+        auraRunning = true;
+        renderAuraFrame();
+      }
+
+      function renderAuraFrame() {
+        const w = auraCanvas.width;
+        const h = auraCanvas.height;
+        auraCtx.clearRect(0, 0, w, h);
+
+        const charging = state.isCharging || state.isSimAutoRunning;
+        if (!charging && shockwaves.length === 0 && suctionParticles.length === 0) {
+          auraRunning = false;
+          $('arenaStage').classList.remove('shake-micro');
+          return;
+        }
+
+        const cx = state.turn === 1 ? w * 0.25 : w * 0.75;
+        const cy = h * 0.52;
+        const ratio = state.sustainSec / Math.max(1, state.targetDuration);
+        const dbNorm = Math.max(0, Math.min(1, (state.liveDb - 35) / 60));
+        const now = performance.now();
+
+        if (charging) {
+          // 階段一 (0%~40%)、階段二 (40%~85%)、階段三 (85%~100%)
+          let tier = 1;
+          let radius = 38 + dbNorm * 22;
+          if (ratio >= 0.85) {
+            tier = 3;
+            radius = 96 + Math.min(34, ((ratio - 0.85) / 0.15) * 32) + dbNorm * 16 + Math.sin(now / 45) * 6;
+            $('arenaStage').classList.add('shake-micro');
+          } else if (ratio >= 0.4) {
+            tier = 2;
+            radius = 62 + ((ratio - 0.4) / 0.45) * 32 + dbNorm * 12;
+            $('arenaStage').classList.remove('shake-micro');
+          } else {
+            $('arenaStage').classList.remove('shake-micro');
+          }
+
+          const hue = tier === 3 ? (now / 5) % 360 : tier === 2 ? 42 : 192;
+          const colorMain = `hsl(${hue}, 96%, 60%)`;
+          const colorSoft = `hsla(${hue}, 96%, 60%, 0.35)`;
+
+          // 1. 中心能量球發光
+          const grad = auraCtx.createRadialGradient(cx, cy, 4, cx, cy, radius * 1.45);
+          grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+          grad.addColorStop(0.35, colorMain);
+          grad.addColorStop(0.7, colorSoft);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          auraCtx.fillStyle = grad;
+          auraCtx.beginPath();
+          auraCtx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
+          auraCtx.fill();
+
+          // 2. 旋轉能量環（階段一單環、階段二雙環、階段三三環）
+          const ringCount = tier === 3 ? 3 : tier === 2 ? 2 : 1;
+          for (let r = 0; r < ringCount; r++) {
+            auraCtx.save();
+            auraCtx.translate(cx, cy);
+            auraCtx.rotate((now / (750 - r * 180)) * (r % 2 === 0 ? 1 : -1));
+            auraCtx.strokeStyle = tier === 3 ? `hsl(${(hue + r * 95) % 360}, 100%, 66%)` : colorMain;
+            auraCtx.lineWidth = 3 + r;
+            auraCtx.setLineDash([18 + r * 8, 12]);
+            auraCtx.beginPath();
+            auraCtx.arc(0, 0, radius * (0.86 + r * 0.24), 0, Math.PI * 2);
+            auraCtx.stroke();
+            auraCtx.restore();
+          }
+
+          // 3. 氣流吸入粒子
+          if (suctionParticles.length < (tier === 3 ? 30 : 16)) {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = radius * 1.65 + Math.random() * 55;
+            suctionParticles.push({
+              x: cx + Math.cos(ang) * dist,
+              y: cy + Math.sin(ang) * dist,
+              color: tier === 3 ? `hsl(${Math.random() * 360}, 100%, 70%)` : colorMain,
+              size: 2.5 + Math.random() * 3.5,
+            });
+          }
+
+          // 4. 階段二以上衝擊波紋
+          if (tier >= 2 && now - lastShockTs > (tier === 3 ? 260 : 480)) {
+            lastShockTs = now;
+            shockwaves.push({ x: cx, y: cy, r: radius * 0.75, alpha: 0.85, color: colorMain });
+          }
+
+          // 5. 階段二高壓電弧 & 階段三霓虹閃電
+          if (tier >= 2) {
+            const bolts = tier === 3 ? 6 : 2;
+            for (let b = 0; b < bolts; b++) {
+              const a = Math.random() * Math.PI * 2;
+              auraCtx.strokeStyle = tier === 3 ? '#ffffff' : '#fde047';
+              auraCtx.lineWidth = tier === 3 ? 2.5 : 1.8;
+              auraCtx.beginPath();
+              auraCtx.moveTo(cx + Math.cos(a) * radius * 0.6, cy + Math.sin(a) * radius * 0.6);
+              const midR = radius * 1.1;
+              const midA = a + (Math.random() - 0.5) * 0.4;
+              auraCtx.lineTo(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR);
+              auraCtx.lineTo(cx + Math.cos(a) * radius * 1.48, cy + Math.sin(a) * radius * 1.48);
+              auraCtx.stroke();
+            }
+          }
+        }
+
+        // 更新吸入粒子
+        for (let i = suctionParticles.length - 1; i >= 0; i--) {
+          const p = suctionParticles[i];
+          p.x += (cx - p.x) * 0.14;
+          p.y += (cy - p.y) * 0.14;
+          auraCtx.fillStyle = p.color;
+          auraCtx.beginPath();
+          auraCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          auraCtx.fill();
+          if (Math.hypot(cx - p.x, cy - p.y) < 16) suctionParticles.splice(i, 1);
+        }
+
+        // 更新衝擊波紋
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.r += 4.5;
+          sw.alpha -= 0.035;
+          if (sw.alpha <= 0) {
+            shockwaves.splice(i, 1);
+            continue;
+          }
+          auraCtx.strokeStyle = sw.color;
+          auraCtx.globalAlpha = sw.alpha;
+          auraCtx.lineWidth = 3;
+          auraCtx.beginPath();
+          auraCtx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+          auraCtx.stroke();
+          auraCtx.globalAlpha = 1;
+        }
+
+        requestAnimationFrame(renderAuraFrame);
+      }
+
+      /* =========================================================
+       * 7. 攻擊動畫 Canvas（命中雷射／彩虹大絕 / MISS 偏斜煙霧）
+       * ========================================================= */
+      function fireAttackCanvas(fromLeft, style, onDone) {
+        const w = fxCanvas.width;
+        const h = fxCanvas.height;
+        const startX = fromLeft ? w * 0.25 : w * 0.75;
+        const endX = fromLeft ? w * 0.75 : w * 0.25;
+        const startY = h * 0.52;
+        const endY = style === 'miss' ? h * 0.18 : h * 0.52;
+
+        let t = 0;
+        const particles = [];
+        let exploded = false;
+
+        function step() {
+          fxCtx.clearRect(0, 0, w, h);
+
+          if (t < 1) {
+            t += style === 'ult' ? 0.065 : 0.08;
+            const x = startX + (endX - startX) * t;
+            const y = startY + (endY - startY) * t - (style === 'miss' ? Math.sin(t * Math.PI) * 36 : 0);
+
+            if (style === 'miss') {
+              // 偏斜消散煙霧球
+              fxCtx.fillStyle = 'rgba(148, 163, 184, 0.7)';
+              fxCtx.beginPath();
+              fxCtx.arc(x, y, 16 * (1 - t * 0.4), 0, Math.PI * 2);
+              fxCtx.fill();
+            } else {
+              // 雷射光束與核心能量球
+              const beamGrad = fxCtx.createLinearGradient(startX, startY, x, y);
+              if (style === 'ult') {
+                beamGrad.addColorStop(0, '#f43f5e');
+                beamGrad.addColorStop(0.35, '#fbbf24');
+                beamGrad.addColorStop(0.7, '#22d3ee');
+                beamGrad.addColorStop(1, '#ffffff');
+              } else if (style === 'gold') {
+                beamGrad.addColorStop(0, '#f59e0b');
+                beamGrad.addColorStop(1, '#fef08a');
+              } else {
+                beamGrad.addColorStop(0, '#0ea5e9');
+                beamGrad.addColorStop(1, '#67e8f9');
+              }
+              fxCtx.strokeStyle = beamGrad;
+              fxCtx.lineWidth = style === 'ult' ? 24 : style === 'gold' ? 14 : 9;
+              fxCtx.lineCap = 'round';
+              fxCtx.beginPath();
+              fxCtx.moveTo(startX, startY);
+              fxCtx.lineTo(x, y);
+              fxCtx.stroke();
+
+              fxCtx.fillStyle = '#ffffff';
+              fxCtx.beginPath();
+              fxCtx.arc(x, y, style === 'ult' ? 22 : 13, 0, Math.PI * 2);
+              fxCtx.fill();
+            }
+          } else {
+            if (!exploded) {
+              exploded = true;
+              const count = style === 'ult' ? 42 : style === 'miss' ? 14 : 24;
+              for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const sp = 2 + Math.random() * (style === 'ult' ? 9 : 5.5);
+                particles.push({
+                  x: endX, y: endY,
+                  vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+                  r: 3 + Math.random() * 5,
+                  alpha: 1,
+                  color: style === 'miss' ? '#94a3b8' : style === 'ult' ? `hsl(${Math.random() * 360}, 100%, 65%)` : '#fbbf24',
+                });
+              }
+              if (onDone) onDone();
+            }
+
+            let alive = false;
+            for (const p of particles) {
+              p.x += p.vx;
+              p.y += p.vy;
+              p.alpha -= 0.04;
+              if (p.alpha > 0) {
+                alive = true;
+                fxCtx.globalAlpha = p.alpha;
+                fxCtx.fillStyle = p.color;
+                fxCtx.beginPath();
+                fxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                fxCtx.fill();
+                fxCtx.globalAlpha = 1;
+              }
+            }
+            if (!alive) {
+              fxCtx.clearRect(0, 0, w, h);
+              return;
+            }
+          }
+          requestAnimationFrame(step);
+        }
+        step();
+      }
+
+      /* =========================================================
+       * 8. 發音比對（繁體中文與注音模糊容錯）
+       * ========================================================= */
+      function isPronunciationCorrect(target, heard) {
+        if (state.judgeMode !== 'full') return true;
+        const clean = (heard || '').replace(/[\s，。！？、,.!?]/g, '');
+        if (!clean) return false;
+        if (clean.includes(target)) return true;
+
+        if (FUZZY_MAP[target]) {
+          for (const alt of FUZZY_MAP[target]) {
+            if (clean.includes(alt)) return true;
+          }
+        }
+        for (const ch of target) {
+          if (clean.includes(ch)) return true;
+        }
+        return false;
+      }
+
+      /* =========================================================
+       * 9. UI 狀態同步與關卡載入
+       * ========================================================= */
+      function updateHpUI() {
+        $('p1HpText').textContent = `${state.p1Hp} / ${state.p1MaxHp}`;
+        $('p1HpBar').style.width = `${Math.max(0, (state.p1Hp / state.p1MaxHp) * 100)}%`;
+        $('p2HpText').textContent = `${state.p2Hp} / ${state.p2MaxHp}`;
+        $('p2HpBar').style.width = `${Math.max(0, (state.p2Hp / state.p2MaxHp) * 100)}%`;
+      }
+
+      function updateTurnUI() {
+        if (state.turn === 1) {
+          $('turnBadge').textContent = '⚡ 1P 回合';
+          $('turnBadge').className = 'px-2.5 py-1 rounded-full bg-cyan-500/25 border border-cyan-400 text-cyan-200 text-[11px] font-black whitespace-nowrap';
+        } else {
+          $('turnBadge').textContent = state.mode === 'single' ? '👾 BOSS 回合' : '⚡ 2P 回合';
+          $('turnBadge').className = 'px-2.5 py-1 rounded-full bg-rose-500/25 border border-rose-400 text-rose-200 text-[11px] font-black whitespace-nowrap';
+        }
+        $('btnSwitchTurn').classList.toggle('hidden', state.mode !== 'pvp');
+      }
+
+      function pickWord() {
+        if (state.lockedWord) {
+          state.currentWord = state.lockedWord;
+          $('lockTag').classList.remove('hidden');
+        } else {
+          $('lockTag').classList.add('hidden');
+          let next = state.currentWord;
+          for (let i = 0; i < 8 && next === state.currentWord; i++) {
+            next = PRESET_WORDS[Math.floor(Math.random() * PRESET_WORDS.length)];
+          }
+          state.currentWord = next;
+        }
+        $('targetWordDisplay').textContent = state.currentWord;
+      }
+
+      function resetMeters() {
+        state.sustainSec = 0;
+        $('dbDisplay').textContent = '35';
+        $('atkDisplay').textContent = '10';
+        $('dbBar').style.width = '8%';
+        $('secDisplay').textContent = '0.0';
+        $('targetDurDisplay').textContent = state.targetDuration.toFixed(1);
+        $('multDisplay').textContent = '×1.0';
+        $('secBar').style.width = '0%';
+        $('secBar').className = 'h-full rounded-full transition-all duration-75 bg-gradient-to-r from-cyan-400 to-amber-400';
+        $('p1StageBadge').classList.add('hidden');
+        $('p2StageBadge').classList.add('hidden');
+        $('liveHeardText').textContent = state.judgeMode === 'full' ? '等待發聲…' : '（純音量練習模式）';
+      }
+
+      function updateAutoStatusUI() {
+        const banner = $('autoStatusBanner');
+        const btn = $('btnMicToggle');
+        const dot = $('micDot');
+        const label = $('micBtnLabel');
+
+        if (!state.autoListening) {
+          banner.textContent = '⚪ 點擊下方啟動「全自動免手動收音」';
+          banner.className = 'text-[11px] font-black text-center py-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-300';
+          btn.classList.remove('mic-recording');
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-900 inline-block';
+          label.textContent = '🎙️ 啟動自動收音';
+        } else if (state.autoPaused) {
+          banner.textContent = '⏸️ 已暫停收音（老師講解中）';
+          banner.className = 'text-[11px] font-black text-center py-1 px-2 rounded-lg bg-amber-950/70 border border-amber-500/60 text-amber-200';
+          btn.classList.remove('mic-recording');
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-300 inline-block';
+          label.textContent = '▶️ 恢復收音';
+        } else if (state.isCharging) {
+          banner.textContent = `🔥 自動集氣中！撐滿 ${state.targetDuration} 秒立刻放大絕！`;
+          banner.className = 'text-[11px] font-black text-center py-1 px-2 rounded-lg bg-rose-950/80 border border-rose-400 text-rose-200';
+          btn.classList.add('mic-recording');
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 inline-block';
+          label.textContent = '⏸️ 暫停收音';
+        } else if (state.isBusy) {
+          banner.textContent = '✨ 聲波發射中…冷卻後自動進入下一回合！';
+          banner.className = 'text-[11px] font-black text-center py-1 px-2 rounded-lg bg-indigo-950/80 border border-indigo-400 text-indigo-200';
+          btn.classList.remove('mic-recording');
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-indigo-300 inline-block';
+          label.textContent = '⏸️ 暫停收音';
+        } else {
+          banner.textContent = `🟢 自動待命監聽中（直接開口撐滿 ${state.targetDuration} 秒！）`;
+          banner.className = 'text-[11px] font-black text-center py-1 px-2 rounded-lg bg-emerald-950/80 border border-emerald-400 text-emerald-200';
+          btn.classList.remove('mic-recording');
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-300 inline-block';
+          label.textContent = '⏸️ 暫停收音';
+        }
+      }
+
+      function loadMatch() {
+        $('victoryModal').classList.add('modal-hidden');
+        state.isBusy = false;
+        state.isSimAutoRunning = false;
+        if (state.isCharging) finishAutoCharge(true);
+        state.turn = 1;
+        state.p1MaxHp = 200;
+        state.p1Hp = 200;
+        state.stats = { maxDb: 0, maxSec: 0, hits: 0 };
+
+        if (state.mode === 'single') {
+          const boss = BOSS_STAGES[state.stageIdx];
+          state.p2MaxHp = boss.hp;
+          state.p2Hp = boss.hp;
+          $('p2NameText').textContent = boss.name;
+          $('p2SvgSlot').innerHTML = boss.svg;
+          $('headerStageText').textContent = `🏆 單人闖關・第 ${boss.id} / 4 關`;
+          $('btnModeToggle').textContent = '🎮 單人闖關';
+        } else {
+          state.p2MaxHp = 200;
+          state.p2Hp = 200;
+          $('p2NameText').textContent = '🐰 活力小兔 (2P)';
+          $('p2SvgSlot').innerHTML = P2_SVG;
+          $('headerStageText').textContent = '🤝 雙人輪流對戰模式';
+          $('btnModeToggle').textContent = '🤝 雙人對戰';
+        }
+
+        updateHpUI();
+        updateTurnUI();
+        pickWord();
+        resetMeters();
+        updateAutoStatusUI();
+        resizeCanvases();
+      }
+
+      /* =========================================================
+       * 10. 全自動聲控與一鍵模擬集氣
+       * ========================================================= */
+      function stepChargeUI(db) {
+        const atk = dbToAtk(db);
+        const mult = secToMult(state.sustainSec);
+        const ratio = Math.min(1, state.sustainSec / Math.max(1, state.targetDuration));
+
+        $('dbDisplay').textContent = db;
+        $('atkDisplay').textContent = atk;
+        $('dbBar').style.width = `${Math.min(100, Math.max(8, ((db - 35) / 60) * 100))}%`;
+
+        $('secDisplay').textContent = state.sustainSec.toFixed(1);
+        $('targetDurDisplay').textContent = state.targetDuration.toFixed(1);
+        $('multDisplay').textContent = `×${mult.toFixed(1)}`;
+        $('secBar').style.width = `${Math.min(100, ratio * 100)}%`;
+
+        const badge = state.turn === 1 ? $('p1StageBadge') : $('p2StageBadge');
+        badge.classList.remove('hidden');
+
+        if (ratio >= 0.85) {
+          $('secBar').className = 'h-full rounded-full transition-all duration-75 rainbow-bar';
+          badge.textContent = '🌈 階段3：彩虹大絕 ×2.5！';
+        } else if (ratio >= 0.4) {
+          badge.textContent = '🔥 階段2：金黃爆氣 ×1.5！';
+        } else {
+          badge.textContent = '⚡ 階段1：青藍蓄能 ×1.0';
+        }
+      }
+
+      function startSpeechRec() {
+        if (state.judgeMode !== 'full') return;
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) return;
+        try {
+          if (recognition) { try { recognition.stop(); } catch (e) {} }
+          recognition = new SR();
+          recognition.lang = 'zh-TW';
+          recognition.interimResults = true;
+          recognition.continuous = true;
+          recognition.onresult = (e) => {
+            let t = '';
+            for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+            state.transcript = t.trim();
+            $('liveHeardText').textContent = state.transcript || '聆聽中…';
+          };
+          recognition.onerror = () => {};
+          recognition.start();
+        } catch (e) {}
+      }
+
+      function stopSpeechRec() {
+        if (recognition) {
+          try { recognition.onresult = null; recognition.stop(); } catch (e) {}
+          recognition = null;
+        }
+      }
+
+      function beginAutoCharge(initialDb) {
+        state.isCharging = true;
+        state.silenceMs = 0;
+        state.liveDb = initialDb;
+        state.maxDb = initialDb;
+        state.dbSamples = [initialDb];
+        state.sustainSec = 0;
+        state.transcript = '';
+        $('liveHeardText').textContent = state.judgeMode === 'full' ? '聆聽中…' : '（純音量練習模式）';
+
+        const charEl = state.turn === 1 ? $('p1Svg') : $('p2SvgSlot');
+        charEl.classList.remove('anim-idle');
+        charEl.classList.add('anim-charge');
+
+        startSpeechRec();
+        startAuraLoop();
+        updateAutoStatusUI();
+      }
+
+      function finishAutoCharge(cancelOnly) {
+        if (!state.isCharging) return;
+        state.isCharging = false;
+        state.silenceMs = 0;
+        stopSpeechRec();
+
+        $('p1Svg').classList.remove('anim-charge');
+        $('p1Svg').classList.add('anim-idle');
+        $('p2SvgSlot').classList.remove('anim-charge');
+        $('p2SvgSlot').classList.add('anim-idle');
+        $('p1StageBadge').classList.add('hidden');
+        $('p2StageBadge').classList.add('hidden');
+        updateAutoStatusUI();
+
+        if (!cancelOnly) {
+          const avgDb = state.dbSamples.length ? state.dbSamples.reduce((a, b) => a + b, 0) / state.dbSamples.length : state.maxDb;
+          resolveAttack(state.maxDb, avgDb, state.sustainSec, state.transcript, false);
+        }
+      }
+
+      function runAutoSim(forceHit) {
+        if (state.isBusy || state.isSimAutoRunning) return;
+        if (state.isCharging) finishAutoCharge(true);
+
+        state.isSimAutoRunning = true;
+        state.lastFrameTs = performance.now();
+        const baseDb = Number($('simDbSlider').value) || 75;
+        state.liveDb = baseDb;
+        state.maxDb = baseDb;
+        state.dbSamples = [];
+        state.sustainSec = 0;
+        state.transcript = forceHit ? state.currentWord : '唔嗯';
+        $('liveHeardText').textContent = state.transcript;
+
+        const charEl = state.turn === 1 ? $('p1Svg') : $('p2SvgSlot');
+        charEl.classList.remove('anim-idle');
+        charEl.classList.add('anim-charge');
+
+        startAuraLoop();
+        clearInterval(chargeBeepTimer);
+        chargeBeepTimer = setInterval(() => sfxChargeTick(state.sustainSec), 220);
+
+        const tick = () => {
+          if (!state.isSimAutoRunning) return;
+          const now = performance.now();
+          const dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
+          state.lastFrameTs = now;
+
+          const sliderDb = Number($('simDbSlider').value) || 75;
+          const jitterDb = Math.max(35, Math.min(95, Math.round(sliderDb + Math.sin(now / 120) * 2)));
+          state.liveDb = jitterDb;
+          state.dbSamples.push(jitterDb);
+          if (jitterDb > state.maxDb) state.maxDb = jitterDb;
+          state.sustainSec = Math.min(state.targetDuration, state.sustainSec + dt);
+          stepChargeUI(jitterDb);
+
+          if (state.sustainSec >= state.targetDuration) {
+            state.isSimAutoRunning = false;
+            clearInterval(chargeBeepTimer);
+            $('p1Svg').classList.remove('anim-charge');
+            $('p1Svg').classList.add('anim-idle');
+            $('p2SvgSlot').classList.remove('anim-charge');
+            $('p2SvgSlot').classList.add('anim-idle');
+            $('p1StageBadge').classList.add('hidden');
+            $('p2StageBadge').classList.add('hidden');
+            const avgDb = state.dbSamples.length ? state.dbSamples.reduce((a, b) => a + b, 0) / state.dbSamples.length : jitterDb;
+            resolveAttack(state.maxDb, avgDb, state.sustainSec, state.transcript, false);
+            return;
+          }
+          simRaf = requestAnimationFrame(tick);
+        };
+        tick();
+      }
+
+      async function toggleMicrophone() {
+        if (state.autoListening) {
+          state.autoPaused = !state.autoPaused;
+          if (state.autoPaused && state.isCharging) finishAutoCharge(true);
+          updateAutoStatusUI();
+          return;
+        }
+
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            $('micNotice').classList.remove('hidden');
+            return;
+          }
+          if (!mediaStream) {
+            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          }
+          const ctx = getAudioCtx();
+          if (!ctx) {
+            $('micNotice').classList.remove('hidden');
+            return;
+          }
+          if (!analyser) {
+            const src = ctx.createMediaStreamSource(mediaStream);
+            analyser = ctx.createAnalyser();
+            analyser.fftSize = 512;
+            src.connect(analyser);
+          }
+
+          $('micNotice').classList.add('hidden');
+          state.autoListening = true;
+          state.autoPaused = false;
+          state.lastFrameTs = performance.now();
+          updateAutoStatusUI();
+
+          const autoMicLoop = () => {
+            if (!state.autoListening || !analyser) return;
+            const now = performance.now();
+            const dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
+            state.lastFrameTs = now;
+
+            const arr = new Uint8Array(analyser.fftSize);
+            analyser.getByteTimeDomainData(arr);
+            let sum = 0;
+            for (let i = 0; i < arr.length; i++) {
+              const v = (arr[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / arr.length);
+            const cfg = SENS_MAP[state.sens];
+            const db = Math.min(95, Math.max(35, Math.round(35 + Math.pow(rms * cfg.boost, 0.55) * 78)));
+
+            if (!state.autoPaused && !state.isBusy && !state.isSimAutoRunning) {
+              $('dbDisplay').textContent = db;
+              $('atkDisplay').textContent = dbToAtk(db);
+              $('dbBar').style.width = `${Math.min(100, Math.max(8, ((db - 35) / 60) * 100))}%`;
+
+              if (!state.isCharging) {
+                if (db >= cfg.threshold) beginAutoCharge(db);
+              } else {
+                state.liveDb = db;
+                if (db >= cfg.threshold) {
+                  state.silenceMs = 0;
+                  state.dbSamples.push(db);
+                  if (db > state.maxDb) state.maxDb = db;
+                  state.sustainSec = Math.min(state.targetDuration, state.sustainSec + dt);
+                } else {
+                  state.silenceMs += dt * 1000;
+                }
+                stepChargeUI(db);
+
+                if (state.sustainSec >= state.targetDuration || state.silenceMs >= 600) {
+                  finishAutoCharge(false);
+                }
+              }
+            }
+            micRaf = requestAnimationFrame(autoMicLoop);
+          };
+          autoMicLoop();
+        } catch (err) {
+          $('micNotice').classList.remove('hidden');
+        }
+      }
+
+      /* =========================================================
+       * 11. 攻擊結算、BOSS 反擊與過關慶祝
+       * ========================================================= */
+      function executeHit(attacker, dmg, style, labelText, onComplete) {
+        sfxHit(style === 'ult');
+        const atkWrap = attacker === 1 ? $('p1CharWrap') : $('p2CharWrap');
+        const defWrap = attacker === 1 ? $('p2CharWrap') : $('p1CharWrap');
+        const floatEl = attacker === 1 ? $('p2DamageText') : $('p1DamageText');
+
+        atkWrap.classList.add(attacker === 1 ? 'anim-dash-right' : 'anim-dash-left');
+        fireAttackCanvas(attacker === 1, style, () => {
+          defWrap.classList.add(attacker === 1 ? 'anim-hit-right' : 'anim-hit-left');
+          $('arenaStage').classList.add('shake-hit');
+
+          if (attacker === 1) state.p2Hp = Math.max(0, state.p2Hp - dmg);
+          else state.p1Hp = Math.max(0, state.p1Hp - dmg);
+          updateHpUI();
+
+          floatEl.textContent = labelText;
+          floatEl.classList.remove('hidden', 'damage-pop');
+          void floatEl.offsetWidth;
+          floatEl.classList.add('damage-pop');
+
+          setTimeout(() => {
+            atkWrap.classList.remove('anim-dash-right', 'anim-dash-left');
+            defWrap.classList.remove('anim-hit-right', 'anim-hit-left');
+            $('arenaStage').classList.remove('shake-hit');
+            floatEl.classList.add('hidden');
+            if (onComplete) onComplete();
+          }, 650);
+        });
+      }
+
+      function resolveAttack(maxDb, avgDb, sec, heard, teacherOverride) {
+        state.isBusy = true;
+        updateAutoStatusUI();
+
+        if (maxDb > state.stats.maxDb) state.stats.maxDb = Math.round(maxDb);
+        if (sec > state.stats.maxSec) state.stats.maxSec = Number(sec.toFixed(1));
+
+        const effDb = Math.round(maxDb * 0.7 + avgDb * 0.3);
+        const atk = dbToAtk(effDb);
+        const mult = secToMult(sec);
+        const matched = teacherOverride ? true : isPronunciationCorrect(state.currentWord, heard);
+
+        if (!matched) {
+          sfxMissWhoosh();
+          $('pbsBannerText').textContent = `💛 音量很棒（ATK ${atk}）喔！再對準「${state.currentWord}」發音試一次！`;
+          const atkWrap = state.turn === 1 ? $('p1CharWrap') : $('p2CharWrap');
+          const defWrap = state.turn === 1 ? $('p2CharWrap') : $('p1CharWrap');
+          const floatEl = state.turn === 1 ? $('p2DamageText') : $('p1DamageText');
+
+          atkWrap.classList.add(state.turn === 1 ? 'anim-dash-right' : 'anim-dash-left');
+          defWrap.classList.add(state.turn === 1 ? 'anim-dodge-right' : 'anim-dodge-left');
+
+          fireAttackCanvas(state.turn === 1, 'miss', () => {
+            floatEl.textContent = '💨 MISS！發音未命中 (傷害 0)';
+            floatEl.classList.remove('hidden', 'damage-pop');
+            void floatEl.offsetWidth;
+            floatEl.classList.add('damage-pop');
+            setTimeout(() => {
+              atkWrap.classList.remove('anim-dash-right', 'anim-dash-left');
+              defWrap.classList.remove('anim-dodge-right', 'anim-dodge-left');
+              floatEl.classList.add('hidden');
+              resetMeters();
+              state.isBusy = false;
+              updateAutoStatusUI();
+            }, 1300);
+          });
+          return;
+        }
+
+        state.stats.hits += 1;
+        const totalDmg = Math.round(atk * mult);
+        const ratio = sec / Math.max(1, state.targetDuration);
+        const style = ratio >= 0.85 ? 'ult' : ratio >= 0.4 ? 'gold' : 'cyan';
+
+        $('pbsBannerText').textContent =
+          teacherOverride ? `✅ 老師判定命中！造成 ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 傷害！`
+          : style === 'ult' ? `🌈 達標彩虹大絕招命中！ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 超強威力！`
+          : `🎯 發音命中！ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 傷害！`;
+
+        executeHit(state.turn, totalDmg, style, `🎯 ${atk}×${mult.toFixed(1)} = -${totalDmg}`, () => {
+          if (checkMatchEnd()) return;
+          if (state.mode === 'single') {
+            state.turn = 2;
+            updateTurnUI();
+            setTimeout(runBossTurn, 700);
+          } else {
+            state.turn = state.turn === 1 ? 2 : 1;
+            updateTurnUI();
+            pickWord();
+            speakText(state.turn === 1 ? '換左邊玩家！' : '換右邊玩家！', 1.05);
+            setTimeout(() => {
+              resetMeters();
+              state.isBusy = false;
+              updateAutoStatusUI();
+            }, 1000);
+          }
+        });
+      }
+
+      function runBossTurn() {
+        const boss = BOSS_STAGES[state.stageIdx];
+        const dmg = Math.floor(boss.aiMin + Math.random() * (boss.aiMax - boss.aiMin + 1));
+        executeHit(2, dmg, 'cyan', `👾 -${dmg}`, () => {
+          if (checkMatchEnd()) return;
+          state.turn = 1;
+          updateTurnUI();
+          pickWord();
+          setTimeout(() => {
+            resetMeters();
+            state.isBusy = false;
+            updateAutoStatusUI();
+          }, 800);
+        });
+      }
+
+      function spawnConfetti() {
+        const box = $('confettiContainer');
+        box.innerHTML = '';
+        const colors = ['#22d3ee', '#fbbf24', '#34d399', '#f43f5e', '#a855f7'];
+        for (let i = 0; i < 28; i++) {
+          const d = document.createElement('div');
+          d.className = 'confetti-piece';
+          d.style.left = `${Math.random() * 100}%`;
+          d.style.backgroundColor = colors[i % colors.length];
+          d.style.animationDelay = `${Math.random() * 1.5}s`;
+          d.style.animationDuration = `${1.6 + Math.random() * 1.2}s`;
+          box.appendChild(d);
+        }
+      }
+
+      function checkMatchEnd() {
+        if (state.p1Hp > 0 && state.p2Hp > 0) return false;
+        state.isBusy = false;
+        updateAutoStatusUI();
+
+        $('statMaxDb').textContent = state.stats.maxDb;
+        $('statMaxSec').textContent = state.stats.maxSec.toFixed(1);
+        $('statHits').textContent = state.stats.hits;
+
+        const p1Won = state.p2Hp <= 0;
+        if (state.mode === 'single') {
+          const boss = BOSS_STAGES[state.stageIdx];
+          if (p1Won) {
+            $('victoryBadgeIcon').textContent = boss.badgeIcon;
+            $('victoryBadgeName').textContent = `解鎖勳章：${boss.badgeName}`;
+            $('victoryTitle').textContent = `🎉 擊敗 ${boss.name}！`;
+            $('victoryDesc').textContent = '你的發聲清晰又宏亮，肺活量控制太棒了！';
+            $('btnNextStage').classList.toggle('hidden', state.stageIdx >= BOSS_STAGES.length - 1);
+            speakText(boss.voice, 1.0);
+          } else {
+            $('victoryBadgeIcon').textContent = '🌱';
+            $('victoryBadgeName').textContent = '勇敢挑戰勳章';
+            $('victoryTitle').textContent = '差一點點就過關囉！';
+            $('victoryDesc').textContent = '你剛剛發出的聲音很棒，深呼吸再挑戰一次吧！';
+            $('btnNextStage').classList.add('hidden');
+            speakText('你已經很棒了，深呼吸再挑戰一次吧！', 1.0);
+          }
+        } else {
+          $('victoryBadgeIcon').textContent = '🏆';
+          $('victoryBadgeName').textContent = '雙人聲波對決冠軍';
+          $('victoryTitle').textContent = p1Won ? '🎉 左邊 1P 聲波精靈獲勝！' : '🎉 右邊 2P 活力小兔獲勝！';
+          $('victoryDesc').textContent = '兩位都勇敢發出宏亮的聲音，太厲害了！';
+          $('btnNextStage').classList.add('hidden');
+          speakText(p1Won ? '恭喜左邊一P獲勝！' : '恭喜右邊二P獲勝！', 1.0);
+        }
+
+        spawnConfetti();
+        $('victoryModal').classList.remove('modal-hidden');
+        return true;
+      }
+
+      /* =========================================================
+       * 12. 設定視窗內容與所有按鈕事件優先綁定
+       * ========================================================= */
+      function buildSettingsUI() {
+        const chips = $('quickChipsContainer');
+        chips.innerHTML = '';
+        PRESET_WORDS.forEach((w) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn-3d px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-amber-400 hover:text-slate-950 border border-slate-600 text-white text-xs font-black';
+          b.textContent = w;
+          b.addEventListener('click', () => {
+            state.lockedWord = w;
+            $('customInput').value = w;
+            pickWord();
+            $('customFeedback').textContent = `✅ 已鎖定單題練習：「${w}」`;
+            sfxClickConfirm();
+          });
+          chips.appendChild(b);
+        });
+
+        const grid = $('stageSelectGrid');
+        grid.innerHTML = '';
+        BOSS_STAGES.forEach((boss, idx) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn-3d p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-left';
+          b.innerHTML = `<div class="text-xs font-black text-white">${boss.name}</div><div class="text-[10px] font-bold text-slate-400 mt-0.5">HP ${boss.hp}</div>`;
+          b.addEventListener('click', () => {
+            state.mode = 'single';
+            state.stageIdx = idx;
+            $('settingsModal').classList.add('modal-hidden');
+            loadMatch();
+            sfxClickConfirm();
+          });
+          grid.appendChild(b);
+        });
+      }
+
+      function bindAllEvents() {
+        const on = (id, evt, fn) => {
+          const el = $(id);
+          if (el) el.addEventListener(evt, fn);
+        };
+
+        window.addEventListener('resize', resizeCanvases);
+
+        // 1～10 秒目標秒數加減鍵與快選鍵（任何待機/監聽/暫停狀態皆可立即點擊）
+        on('btnDurMinus', 'click', () => setTargetDuration(state.targetDuration - 1, true));
+        on('btnDurPlus', 'click', () => setTargetDuration(state.targetDuration + 1, true));
+        document.querySelectorAll('.dur-btn').forEach((btn) => {
+          btn.addEventListener('click', () => setTargetDuration(btn.dataset.dur, true));
+        });
+
+        // 示範發音與換題
+        on('btnPlayStd', 'click', () => {
+          const text = SPEAK_ALIAS[state.currentWord] || state.currentWord;
+          speakText(text, 0.85);
+        });
+        on('btnRandomWord', 'click', () => {
+          state.lockedWord = null;
+          pickWord();
+          sfxClickConfirm();
+        });
+
+        // 單人 / 雙人模式切換
+        on('btnModeToggle', 'click', () => {
+          state.mode = state.mode === 'single' ? 'pvp' : 'single';
+          loadMatch();
+          sfxClickConfirm();
+        });
+        on('btnSwitchTurn', 'click', () => {
+          if (state.mode !== 'pvp' || state.isBusy) return;
+          state.turn = state.turn === 1 ? 2 : 1;
+          updateTurnUI();
+          pickWord();
+          sfxClickConfirm();
+        });
+
+        // 音效靜音
+        on('btnMute', 'click', () => {
+          state.muted = !state.muted;
+          $('btnMute').textContent = state.muted ? '🔇' : '🔊';
+        });
+
+        // 啟動 / 暫停 / 恢復自動收音
+        on('btnMicToggle', 'click', toggleMicrophone);
+
+        // 判定模式切換（發音辨識 / 純音量）
+        on('btnJudgeToggle', 'click', () => {
+          state.judgeMode = state.judgeMode === 'full' ? 'volume' : 'full';
+          $('btnJudgeToggle').textContent = state.judgeMode === 'full' ? '🎯 發音辨識模式' : '🔊 純音量模式';
+          $('liveHeardText').textContent = state.judgeMode === 'full' ? '等待發聲…' : '（純音量練習模式）';
+          sfxClickConfirm();
+        });
+
+        // 老師判定命中
+        on('btnTeacherHit', 'click', () => {
+          if (state.isBusy) return;
+          if (state.isCharging) finishAutoCharge(true);
+          const db = Math.max(70, Number($('simDbSlider').value) || 75);
+          const sec = Math.max(state.targetDuration * 0.5, state.sustainSec);
+          resolveAttack(db, db - 4, sec, state.currentWord, true);
+        });
+
+        // 模擬音量滑桿
+        on('simDbSlider', 'input', (e) => {
+          const val = Number(e.target.value) || 75;
+          $('simDbText').textContent = val;
+          $('simAtkText').textContent = dbToAtk(val);
+        });
+
+        // 一鍵自動模擬測試
+        on('btnSimHit', 'click', () => runAutoSim(true));
+        on('btnSimMiss', 'click', () => runAutoSim(false));
+
+        // 設定 Modal 開關
+        const closeSettings = () => $('settingsModal').classList.add('modal-hidden');
+        on('btnOpenSettings', 'click', () => $('settingsModal').classList.remove('modal-hidden'));
+        on('btnCloseSettings', 'click', closeSettings);
+        on('btnSaveSettings', 'click', closeSettings);
+
+        // 自訂題目鎖定
+        const applyCustomLock = () => {
+          const val = $('customInput').value.trim();
+          if (!val) return;
+          state.lockedWord = val;
+          pickWord();
+          $('customFeedback').textContent = `✅ 已鎖定單題練習：「${val}」`;
+          sfxClickConfirm();
+        };
+        on('btnLockCustom', 'click', applyCustomLock);
+        on('customInput', 'keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            applyCustomLock();
+          }
+        });
+        on('btnUnlockRandom', 'click', () => {
+          state.lockedWord = null;
+          pickWord();
+          $('customFeedback').textContent = '目前狀態：隨機出題中';
+          sfxClickConfirm();
+        });
+
+        // 靈敏度 3 段切換
+        document.querySelectorAll('.sens-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.sens = btn.dataset.sens;
+            document.querySelectorAll('.sens-btn').forEach((b) => {
+              const active = b.dataset.sens === state.sens;
+              b.className = active
+                ? 'sens-btn btn-3d py-2 rounded-xl border-2 border-amber-400 bg-amber-950/60 text-xs font-black text-white'
+                : 'sens-btn btn-3d py-2 rounded-xl border border-slate-700 bg-slate-900 text-xs font-black text-slate-300';
+            });
+            sfxClickConfirm();
+          });
+        });
+
+        // 過關 Modal 按鈕
+        on('btnNextStage', 'click', () => {
+          if (state.stageIdx < BOSS_STAGES.length - 1) state.stageIdx += 1;
+          loadMatch();
+        });
+        on('btnReplayStage', 'click', loadMatch);
+      }
+
+      /* =========================================================
+       * 13. 啟動初始化
+       * ========================================================= */
+      window.addEventListener('DOMContentLoaded', () => {
+        buildSettingsUI();
+        bindAllEvents();
+        setTargetDuration(2, false);
+        loadMatch();
+      });
+    })();
+  </script>
+</body>
+</html>

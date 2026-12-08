@@ -1,0 +1,2100 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>元氣怪獸大冒險</title>
+  <meta name="claude:search" content="元氣怪獸大冒險是一款鏡頭體感闖關遊戲，玩家站在鏡頭前伸手、抬膝碰觸畫面上不斷換位置的目標來攻擊怪獸，可單人闖關或同螢幕雙人對戰。畫面為高對比大按鈕的冒險地圖風格，有怪獸血條、關卡與徽章。類似體感遊戲或伸展平衡小遊戲。">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-pure: #000000;
+      --bg-deep: #0d0d14;
+      --bg-card: #14141f;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    body {
+      background-color: var(--bg-pure);
+      color: #FFFFFF;
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    /* 高對比大按鈕 */
+    .btn-accessible {
+      transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+      border: 3px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.8);
+    }
+    .btn-accessible:active {
+      transform: translateY(3px) scale(0.98);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.8);
+    }
+
+    /* 怪物呼吸、受擊與慶祝動畫 */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-7px) scale(1.04); }
+    }
+    @keyframes monsterHit {
+      0% { transform: translateX(0) scale(1); filter: brightness(1); }
+      20% { transform: translateX(-10px) scale(1.14); filter: brightness(2.6); }
+      45% { transform: translateX(10px) scale(0.92); filter: brightness(2); }
+      70% { transform: translateX(-6px) scale(1.06); filter: brightness(1.4); }
+      100% { transform: translateX(0) scale(1); filter: brightness(1); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(250, 204, 21, 0.5); }
+      50% { box-shadow: 0 0 26px rgba(250, 204, 21, 0.95); }
+    }
+    .animate-float { animation: floatSlow 2.8s ease-in-out infinite; }
+    .animate-hit { animation: monsterHit 0.5s ease-in-out; }
+    .animate-glow { animation: pulseGlow 2s ease-in-out infinite; }
+
+    /* 鏡頭與遊戲畫布容器 */
+    .stage-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      max-height: 60vh;
+      background: #07070c;
+      border-radius: 1.5rem;
+      overflow: hidden;
+      border: 3px solid #3f3f46;
+    }
+    @media (max-width: 640px) {
+      .stage-container {
+        aspect-ratio: 4 / 3;
+        max-height: 48vh;
+      }
+    }
+    #gameCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #webcamVideo {
+      display: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-black text-white">
+
+  <!-- ==================== 頂部導覽與無障礙快捷列 ==================== -->
+  <header class="w-full bg-[#0d0d14] border-b-2 border-zinc-800 px-3 sm:px-5 py-2.5 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- 品牌與等級 -->
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-yellow-300 to-amber-500 text-black flex items-center justify-center text-2xl font-black shadow-lg">
+          🌟
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-2xl font-black tracking-wide text-yellow-300 leading-tight">
+              元氣怪獸大冒險
+            </h1>
+            <span id="playerRankBadge" class="px-2.5 py-0.5 rounded-full bg-purple-600 text-white text-xs font-black">
+              Lv.1 暖身新手
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-zinc-300 font-bold">
+            全身協調平衡版・⭐ 累計 <span id="headerTotalStars" class="text-yellow-300">0</span> 顆星
+          </p>
+        </div>
+      </div>
+
+      <!-- 頂部核心無障礙按鈕 -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="btnPostureTop" onclick="cyclePostureMode()"
+          class="btn-accessible px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black bg-emerald-500 text-black flex items-center gap-1">
+          <span id="lblPostureTop">🧍 站姿全身平衡</span>
+        </button>
+
+        <button id="btnCalibrateTop" onclick="openCalibration()"
+          class="btn-accessible px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black bg-cyan-400 text-black flex items-center gap-1">
+          <span>📐</span>
+          <span>站位校準</span>
+        </button>
+
+        <button id="btnVoice" onclick="toggleVoice()"
+          class="btn-accessible px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black bg-yellow-400 text-black flex items-center gap-1">
+          <span>🔊</span>
+          <span id="lblVoice">語音開</span>
+        </button>
+
+        <button id="btnCameraFlip" onclick="flipCamera()"
+          class="btn-accessible px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black bg-zinc-800 text-yellow-300 border-yellow-400/60 flex items-center gap-1">
+          <span>🔄</span>
+          <span>切鏡頭</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 主內容區 ==================== -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-3 flex flex-col gap-3.5">
+
+    <!-- ==================== 1. 首頁大廳 ==================== -->
+    <section id="screenHome" class="flex flex-col gap-4">
+      <!-- 歡迎橫幅與維持秒數 -->
+      <div class="bg-[#14141f] border-2 border-yellow-400/70 rounded-3xl p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div class="space-y-2 text-center md:text-left">
+          <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+            <span class="px-3 py-1 rounded-full bg-emerald-400 text-black font-black text-xs sm:text-sm">
+              7 大動態全身協調動作・不重複出題
+            </span>
+            <span id="aiStatusBadge" class="px-3 py-1 rounded-full bg-zinc-800 text-cyan-300 font-bold text-xs sm:text-sm border border-cyan-500/50">
+              ⏳ 背景預載 AI 全身骨骼模型中...
+            </span>
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-black text-white">
+            多方位伸展、跨中線與重心平衡大挑戰！
+          </h2>
+          <p class="text-sm sm:text-base text-zinc-200 leading-relaxed">
+            不再只有平舉！每次攻擊目標都會動態出現在不同高低與左右方位，搭配<strong class="text-cyan-300">青藍左手</strong>、<strong class="text-amber-400">橘金右手</strong>與<strong class="text-fuchsia-400">紫粉抬膝</strong>引導箭頭，安全溫和地訓練全身協調與平衡。
+          </p>
+        </div>
+
+        <!-- 維持秒數選擇 -->
+        <div class="flex-shrink-0 flex flex-col items-center gap-2 bg-zinc-900/90 p-3.5 rounded-2xl border-2 border-zinc-700 w-full md:w-auto">
+          <span class="text-sm font-black text-yellow-300">⏱️ 每次維持秒數</span>
+          <div class="flex gap-2">
+            <button onclick="setHoldSeconds(2)" id="holdBtn2" class="btn-accessible px-4 py-2 rounded-xl text-base font-black bg-zinc-800 text-white">2秒</button>
+            <button onclick="setHoldSeconds(3)" id="holdBtn3" class="btn-accessible px-4 py-2 rounded-xl text-base font-black bg-yellow-400 text-black">3秒</button>
+            <button onclick="setHoldSeconds(5)" id="holdBtn5" class="btn-accessible px-4 py-2 rounded-xl text-base font-black bg-zinc-800 text-white">5秒</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 顏色圖例說明 -->
+      <div class="bg-[#14141f] border-2 border-zinc-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-center gap-4 text-xs sm:text-sm font-black">
+        <span class="flex items-center gap-1.5"><span class="w-4 h-4 rounded-full bg-[#00E5FF] inline-block"></span> 左手目標</span>
+        <span class="flex items-center gap-1.5"><span class="w-4 h-4 rounded-full bg-[#FFB300] inline-block"></span> 右手目標</span>
+        <span class="flex items-center gap-1.5"><span class="w-4 h-4 rounded-full bg-[#FF4DFF] inline-block"></span> 抬膝目標（手腳模式）</span>
+        <span class="flex items-center gap-1.5"><span class="w-4 h-4 rounded-full bg-[#FACC15] inline-block"></span> 任一手（不限手部／單手模式）</span>
+      </div>
+
+      <!-- 雙模式大按鈕 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <button onclick="startGame('adventure')"
+          class="btn-accessible text-left bg-[#14141f] hover:bg-zinc-900 border-4 border-emerald-400 rounded-3xl p-5 flex flex-col justify-between gap-3">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="inline-block px-3 py-1 rounded-xl bg-emerald-400 text-black font-black text-xs sm:text-sm mb-2">
+                5 大冒險關卡・全身協調統計
+              </span>
+              <h3 class="text-2xl sm:text-3xl font-black text-emerald-400">
+                🗺️ 5 關全身協調冒險
+              </h3>
+            </div>
+            <span class="text-5xl animate-float">🐉</span>
+          </div>
+          <p class="text-sm sm:text-base text-zinc-200 leading-relaxed">
+            從暖身森林、平衡溪谷、跨界峽谷、星空高塔到元氣神殿，每一下攻擊都隨機變換方位，訓練軀幹平衡與協調！
+          </p>
+          <div class="w-full py-3 rounded-2xl bg-emerald-400 text-black text-center text-xl font-black">
+            出發打怪冒險 ▶
+          </div>
+        </button>
+
+        <button onclick="startGame('versus')"
+          class="btn-accessible text-left bg-[#14141f] hover:bg-zinc-900 border-4 border-blue-400 rounded-3xl p-5 flex flex-col justify-between gap-3">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="inline-block px-3 py-1 rounded-xl bg-blue-500 text-white font-black text-xs sm:text-sm mb-2">
+                同螢幕 2P・動態換位比拚
+              </span>
+              <h3 class="text-2xl sm:text-3xl font-black text-blue-400">
+                🤝 雙人友誼對戰
+              </h3>
+            </div>
+            <span class="text-5xl animate-float">🏆</span>
+          </div>
+          <p class="text-sm sm:text-base text-zinc-200 leading-relaxed">
+            左半藍隊（1P）與右半橘隊（2P）同框對戰，目標圈每次出現在不同高低方位，先達 5 分獲勝！
+          </p>
+          <div class="w-full py-3 rounded-2xl bg-blue-500 text-white text-center text-xl font-black">
+            開始雙人友誼賽 ▶
+          </div>
+        </button>
+      </div>
+
+      <!-- 5 大關卡冒險進度預覽與成就紀錄 -->
+      <div class="bg-[#14141f] border-2 border-zinc-800 rounded-3xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-lg font-black text-yellow-300">🗺️ 5 大冒險關卡地圖與個人紀錄</h3>
+          <div class="flex items-center gap-3 text-sm font-bold">
+            <span class="text-emerald-400">累計完成：<span id="homeTotalReps">0</span> 次</span>
+            <button onclick="showResetModal()" class="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-red-900/70 text-zinc-300 border border-zinc-600 text-xs font-bold">
+              🗑️ 重置紀錄
+            </button>
+          </div>
+        </div>
+        <div id="homeMapGrid" class="grid grid-cols-1 sm:grid-cols-5 gap-2.5"></div>
+        <div class="pt-2 border-t border-zinc-800 flex flex-wrap items-center gap-2">
+          <span class="text-sm font-black text-zinc-300">🏅 已解鎖徽章：</span>
+          <div id="homeBadgesList" class="flex flex-wrap gap-2 text-xs sm:text-sm font-bold">
+            <span class="text-zinc-500">尚未解鎖，快開始第一場冒險吧！</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 遊戲進行畫面 ==================== -->
+    <section id="screenGame" class="hidden flex-col gap-2.5">
+
+      <!-- 5 大關卡冒險進度條 -->
+      <div id="adventureProgressBar" class="hidden bg-[#14141f] border-2 border-zinc-800 rounded-2xl px-3 py-2.5">
+        <div class="flex items-center justify-between gap-1 overflow-x-auto" id="mapNodesContainer"></div>
+      </div>
+
+      <!-- 單人闖關任務 HUD -->
+      <div id="hudAdventure" class="hidden bg-[#14141f] border-2 border-zinc-700 rounded-2xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+          <div id="monsterAvatar" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-zinc-900 border-2 border-yellow-400 flex items-center justify-center flex-shrink-0 animate-float"></div>
+          <div class="flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="stageBadge" class="px-2.5 py-0.5 rounded-lg bg-yellow-400 text-black font-black text-xs sm:text-sm">第 1 關・暖身森林</span>
+              <h2 id="monsterName" class="text-lg sm:text-2xl font-black text-white">懶洋洋史萊姆</h2>
+              <span id="moveTagBadge" class="px-2.5 py-0.5 rounded-full bg-cyan-900/90 border border-cyan-400 text-cyan-200 text-xs font-black">#軀幹平衡</span>
+              <span id="comboBadge" class="hidden px-2.5 py-0.5 rounded-full bg-gradient-to-r from-orange-500 to-pink-500 text-white text-xs sm:text-sm font-black animate-bounce">
+                🔥 COMBO x2
+              </span>
+            </div>
+            <p id="moveInstruction" class="text-sm sm:text-lg font-black text-emerald-400 mt-0.5">
+              斜對角大伸展：一手斜上、一手斜下平衡伸展！
+            </p>
+          </div>
+        </div>
+
+        <!-- 怪物血條與本關進度 -->
+        <div class="w-full sm:w-64 flex flex-col gap-1">
+          <div class="flex justify-between text-xs sm:text-sm font-black">
+            <span class="text-pink-400">❤️ 怪物元氣血條</span>
+            <span id="monsterProgressText" class="text-yellow-300">本關進度：0 / 3 次</span>
+          </div>
+          <div class="w-full h-5 bg-zinc-800 rounded-full overflow-hidden border-2 border-zinc-600 p-0.5">
+            <div id="monsterHpBar" class="h-full bg-gradient-to-r from-pink-500 via-orange-400 to-yellow-300 rounded-full transition-all duration-500" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 雙人對戰 HUD -->
+      <div id="hudVersus" class="hidden bg-[#14141f] border-2 border-zinc-700 rounded-2xl p-3 grid grid-cols-3 items-center gap-2">
+        <div class="bg-blue-950/80 border-2 border-blue-400 rounded-xl p-2 text-center">
+          <div class="text-xs sm:text-sm font-black text-blue-300">左半 1P・藍隊</div>
+          <div id="p1Score" class="text-3xl font-black text-white">0</div>
+        </div>
+        <div class="text-center">
+          <div class="text-xs font-black text-yellow-300">先達 5 分獲勝</div>
+          <div class="text-base sm:text-lg font-black text-white">雙人動態平衡賽</div>
+          <div class="text-xs text-zinc-300">每次隨機換方位！</div>
+        </div>
+        <div class="bg-orange-950/80 border-2 border-orange-400 rounded-xl p-2 text-center">
+          <div class="text-xs sm:text-sm font-black text-orange-300">右半 2P・橘隊</div>
+          <div id="p2Score" class="text-3xl font-black text-white">0</div>
+        </div>
+      </div>
+
+      <!-- 鏡頭與 60fps 特效畫布舞台 -->
+      <div class="stage-container shadow-2xl">
+        <video id="webcamVideo" autoplay playsinline muted></video>
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 左上角 AI 偵測狀態 -->
+        <div id="poseIndicator" class="pointer-events-none absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-black/80 border border-zinc-600 text-xs sm:text-sm font-bold text-zinc-200 z-10">
+          🦴 AI 全身骨骼偵測中...
+        </div>
+
+        <!-- 溫和鼓勵浮動氣泡 -->
+        <div id="toastBanner" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-black/90 border-2 border-yellow-400 text-yellow-300 text-sm sm:text-lg font-black shadow-xl transition-opacity duration-300 opacity-0 z-10 whitespace-nowrap">
+          穩住 ✓ 維持住喔！
+        </div>
+
+        <!-- 站位校準引導浮層 -->
+        <div id="calibrationOverlay" class="hidden absolute inset-x-0 bottom-3 flex flex-col items-center justify-end p-3 z-20 pointer-events-none">
+          <div class="pointer-events-auto bg-black/90 border-2 border-cyan-400 rounded-2xl p-4 max-w-lg w-full text-center shadow-2xl space-y-2">
+            <h3 class="text-lg sm:text-xl font-black text-cyan-300">📐 站立位置與全身比例校準</h3>
+            <p id="calibHintText" class="text-xs sm:text-sm text-zinc-200">
+              請退後至合適距離，讓雙肩與軀幹對齊發光虛線框，確保上下左右伸展都有安全空間！
+            </p>
+            <div class="w-full h-3 bg-zinc-800 rounded-full overflow-hidden border border-zinc-600">
+              <div id="calibProgressBar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
+            </div>
+            <div class="flex gap-2 justify-center pt-1">
+              <button onclick="applyCalibrationNow()" class="btn-accessible px-4 py-2 rounded-xl bg-emerald-400 text-black text-sm font-black">
+                ✓ 立即鎖定目前站位
+              </button>
+              <button onclick="closeCalibration()" class="btn-accessible px-4 py-2 rounded-xl bg-zinc-800 text-white text-sm font-black">
+                略過（自動追蹤）
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 鏡頭／模型載入浮層 -->
+        <div id="cameraOverlay" class="hidden absolute inset-0 bg-black/85 flex flex-col items-center justify-center p-6 text-center z-20">
+          <div class="text-5xl mb-3">📷</div>
+          <h3 id="cameraOverlayTitle" class="text-2xl font-black text-yellow-300 mb-2">正在啟動鏡頭與 AI 全身模型...</h3>
+          <p id="cameraOverlayDesc" class="text-base text-zinc-200 max-w-md mb-4">
+            請允許瀏覽器使用相機權限。若無鏡頭或想直接試玩，請點擊下方按鈕進入「免鏡頭全身虛擬模擬模式」！
+          </p>
+          <button onclick="dismissCameraOverlay()" class="btn-accessible px-6 py-3 rounded-2xl bg-yellow-400 text-black text-lg font-black">
+            使用全身模擬測試模式繼續 ▶
+          </button>
+        </div>
+      </div>
+
+      <!-- 現場即時微調控制列 -->
+      <div class="bg-[#14141f] border-2 border-zinc-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-center gap-2">
+        <button onclick="toggleHandRule()" id="btnHandRule"
+          class="btn-accessible px-3 py-2 rounded-xl bg-cyan-600 text-white text-xs sm:text-sm font-black">
+          🎯 指定左右手
+        </button>
+        <button onclick="toggleSingleHand()" id="btnSingleHand"
+          class="btn-accessible px-3 py-2 rounded-xl bg-zinc-800 text-amber-300 text-xs sm:text-sm font-black">
+          🖐️ 單手模式：關
+        </button>
+        <button onclick="cycleReachLevel()" id="btnReach"
+          class="btn-accessible px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-black">
+          📏 伸展幅度：標準
+        </button>
+        <button onclick="toggleTargetSize()" id="btnTargetSize"
+          class="btn-accessible px-3 py-2 rounded-xl bg-purple-600 text-white text-xs sm:text-sm font-black">
+          ⭕ 目標圈：加大友善
+        </button>
+        <button onclick="cycleHoldSeconds()" id="btnQuickHold"
+          class="btn-accessible px-3 py-2 rounded-xl bg-zinc-800 text-yellow-300 text-xs sm:text-sm font-black">
+          ⏱️ 維持：3秒
+        </button>
+      </div>
+
+      <!-- 底部主操作列：免鏡頭全身虛擬模擬按鈕 + 回首頁 -->
+      <div class="bg-[#14141f] border-2 border-zinc-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div id="simControlsSingle" class="flex-1 min-w-[240px] flex gap-2">
+          <button id="btnSimHold"
+            class="btn-accessible flex-1 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-yellow-400 to-amber-400 text-black text-base sm:text-xl font-black flex items-center justify-center gap-2 touch-none">
+            <span>✨</span>
+            <span>按住模擬全身協調動作（測試模式）</span>
+          </button>
+        </div>
+
+        <div id="simControlsVersus" class="hidden flex-1 min-w-[240px] flex gap-2">
+          <button id="btnSimP1"
+            class="btn-accessible flex-1 py-3.5 px-3 rounded-2xl bg-blue-500 text-white text-base sm:text-lg font-black touch-none">
+            👆 藍隊按住伸展
+          </button>
+          <button id="btnSimP2"
+            class="btn-accessible flex-1 py-3.5 px-3 rounded-2xl bg-orange-500 text-black text-base sm:text-lg font-black touch-none">
+            👆 橘隊按住伸展
+          </button>
+        </div>
+
+        <button onclick="returnHome()"
+          class="btn-accessible px-4 py-3.5 rounded-2xl bg-zinc-800 text-zinc-100 text-sm sm:text-base font-black">
+          🏠 回首頁
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 關卡過關與 5 秒緩和呼吸畫面 ==================== -->
+    <section id="screenStageClear" class="hidden flex-col items-center justify-center py-4">
+      <div class="w-full max-w-2xl bg-[#14141f] border-4 border-emerald-400 rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-5">
+        <div class="text-6xl animate-bounce">🎆</div>
+        <div>
+          <span id="clearStageTag" class="inline-block px-4 py-1 rounded-full bg-emerald-400 text-black font-black text-sm mb-2">
+            第 1 關過關！
+          </span>
+          <h2 id="clearStageTitle" class="text-3xl sm:text-4xl font-black text-yellow-300">
+            暖身森林・完美突破！
+          </h2>
+          <div class="text-4xl mt-2 tracking-widest">⭐⭐⭐</div>
+        </div>
+
+        <div class="bg-purple-950/60 border-2 border-purple-400 rounded-2xl p-3.5">
+          <div class="text-xs font-bold text-purple-300">🏅 獲得榮耀徽章</div>
+          <div id="clearBadgeName" class="text-xl font-black text-white mt-0.5">森林協調星</div>
+        </div>
+
+        <!-- 5 秒緩和呼吸 -->
+        <div class="bg-zinc-900 border-2 border-cyan-400/60 rounded-2xl p-4 space-y-2">
+          <div class="text-base font-black text-cyan-300">🌿 喘息一下・5 秒緩和深呼吸</div>
+          <p class="text-sm text-zinc-300">請慢慢放下雙手、站穩雙腳，輕輕吸氣與吐氣放鬆肩膀...</p>
+          <div class="text-3xl font-black text-white" id="breatheCountdown">5 秒</div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3 pt-1">
+          <button onclick="goToNextStage()"
+            class="btn-accessible flex-1 py-4 rounded-2xl bg-emerald-400 text-black text-xl font-black animate-glow">
+            前往下一關 ➔
+          </button>
+          <button onclick="returnHome()"
+            class="btn-accessible px-6 py-4 rounded-2xl bg-zinc-800 text-white text-lg font-black">
+            🏠 回首頁
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 今日全身協調成果卡 ==================== -->
+    <section id="screenSummary" class="hidden flex-col items-center justify-center py-4">
+      <div class="w-full max-w-2xl bg-[#14141f] border-4 border-yellow-400 rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-6">
+        <div class="text-6xl animate-bounce">👑</div>
+        <div>
+          <span class="inline-block px-4 py-1 rounded-full bg-yellow-400 text-black font-black text-sm mb-2">
+            今日全身協調成果卡
+          </span>
+          <h2 id="summaryTitle" class="text-3xl sm:text-4xl font-black text-yellow-300">
+            恭喜通關元氣神殿！
+          </h2>
+          <p id="summarySubtitle" class="text-base sm:text-lg text-zinc-200 mt-2">
+            您完成了多種方位與平衡挑戰，全身協調力與穩定度都大大提升！
+          </p>
+        </div>
+
+        <!-- 總覽數據 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-zinc-900 border-2 border-zinc-700 rounded-2xl p-4">
+            <div class="text-sm text-zinc-400 font-bold">本次完成次數</div>
+            <div id="statReps" class="text-4xl font-black text-emerald-400 mt-1">0 次</div>
+          </div>
+          <div class="bg-zinc-900 border-2 border-zinc-700 rounded-2xl p-4">
+            <div class="text-sm text-zinc-400 font-bold">累計維持秒數</div>
+            <div id="statSeconds" class="text-4xl font-black text-cyan-400 mt-1">0 秒</div>
+          </div>
+          <div class="bg-zinc-900 border-2 border-zinc-700 rounded-2xl p-4">
+            <div class="text-sm text-zinc-400 font-bold">最高連擊</div>
+            <div id="statMaxCombo" class="text-4xl font-black text-yellow-300 mt-1">x1</div>
+          </div>
+        </div>
+
+        <!-- 各類全身協調動作視覺化長條圖 -->
+        <div class="bg-zinc-900/90 border-2 border-zinc-700 rounded-2xl p-4 text-left space-y-3">
+          <h3 class="text-base font-black text-cyan-300">📊 本次各類全身協調動作統計</h3>
+          <div id="moveStatsChart" class="space-y-2.5 text-sm"></div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3 pt-2">
+          <button onclick="restartCurrentMode()"
+            class="btn-accessible flex-1 py-4 rounded-2xl bg-emerald-400 text-black text-xl font-black">
+            🔄 再挑戰一次
+          </button>
+          <button onclick="returnHome()"
+            class="btn-accessible flex-1 py-4 rounded-2xl bg-blue-500 text-white text-xl font-black">
+            🏠 回到首頁地圖
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 自訂重置確認彈窗（不使用 confirm()） -->
+  <div id="resetModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+    <div class="bg-[#14141f] border-2 border-red-400 rounded-3xl p-6 max-w-sm w-full text-center space-y-4">
+      <div class="text-4xl">⚠️</div>
+      <h3 class="text-xl font-black text-white">確定要重置所有進度嗎？</h3>
+      <p class="text-sm text-zinc-300">這將清除累計星數、通關紀錄與已解鎖徽章。</p>
+      <div class="flex gap-3">
+        <button onclick="confirmResetProgress()" class="btn-accessible flex-1 py-3 rounded-xl bg-red-500 text-white font-black">確定重置</button>
+        <button onclick="closeResetModal()" class="btn-accessible flex-1 py-3 rounded-xl bg-zinc-700 text-white font-black">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ES Module: MediaPipe PoseLandmarker + 7 大全身協調動作引擎 -->
+  <script type="module">
+    // 動態載入 AI 模組：載入失敗時按鈕仍可正常操作
+    let FilesetResolver, PoseLandmarker;
+
+    /* =========================================================================
+       1. 5 大主題冒險關卡設定（含專屬怪物、語音、色系與主題特效）
+       ========================================================================= */
+    const STAGES = [
+      {
+        id: 'forest',
+        zoneName: '🌿 暖身晨露森林',
+        monsterName: '森林嫩葉精靈',
+        targetReps: 3,
+        badge: '🌿 森林晨露星',
+        color: '#4ADE80',
+        secondaryColor: '#A7F3D0',
+        voicePraise: '森林露珠能量集滿了！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full p-1"><path d="M50,24 Q58,8 70,15 Q62,26 50,26 Z" fill="#22C55E" stroke="#14532D" stroke-width="3"/><path d="M50,24 Q42,10 32,18 Q40,26 50,26 Z" fill="#86EFAC" stroke="#14532D" stroke-width="3"/><path d="M18,76 Q18,28 50,28 Q82,28 82,76 Q82,90 50,90 Q18,90 18,76 Z" fill="#4ADE80" stroke="#14532D" stroke-width="4"/><circle cx="38" cy="56" r="5.5" fill="#052E16"/><circle cx="62" cy="56" r="5.5" fill="#052E16"/><circle cx="40" cy="54" r="2" fill="#FFF"/><circle cx="64" cy="54" r="2" fill="#FFF"/><path d="M42,69 Q50,76 58,69" fill="none" stroke="#052E16" stroke-width="4" stroke-linecap="round"/><ellipse cx="28" cy="63" rx="5" ry="3" fill="#BBF7D0"/></svg>`
+      },
+      {
+        id: 'meadow',
+        zoneName: '🌸 微風花海草原',
+        monsterName: '蒲公英飄飄怪',
+        targetReps: 3,
+        badge: '🌸 花海微風星',
+        color: '#F472B6',
+        secondaryColor: '#FDE68A',
+        voicePraise: '花瓣微風好舒暢！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full p-1"><g fill="#FBCFE8" stroke="#9D174D" stroke-width="3"><circle cx="50" cy="24" r="14"/><circle cx="28" cy="40" r="14"/><circle cx="72" cy="40" r="14"/><circle cx="32" cy="66" r="14"/><circle cx="68" cy="66" r="14"/><circle cx="50" cy="76" r="14"/></g><circle cx="50" cy="52" r="24" fill="#FFF1F2" stroke="#BE185D" stroke-width="3.5"/><circle cx="41" cy="49" r="4.5" fill="#831843"/><circle cx="59" cy="49" r="4.5" fill="#831843"/><path d="M44,60 Q50,66 56,60" fill="none" stroke="#831843" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="33" cy="56" rx="4.5" ry="2.5" fill="#F472B6"/><ellipse cx="67" cy="56" rx="4.5" ry="2.5" fill="#F472B6"/></svg>`
+      },
+      {
+        id: 'stream',
+        zoneName: '💧 清澈溪流瀑布',
+        monsterName: '泡泡水精靈',
+        targetReps: 4,
+        badge: '💧 溪流清泉星',
+        color: '#22D3EE',
+        secondaryColor: '#BAE6FD',
+        voicePraise: '溪水泡泡發射！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full p-1"><path d="M50,14 C50,14 82,48 82,66 C82,82 68,90 50,90 C32,90 18,82 18,66 C18,48 50,14 50,14 Z" fill="#38BDF8" stroke="#0C4A6E" stroke-width="4"/><ellipse cx="36" cy="46" rx="6" ry="11" transform="rotate(-20 36 46)" fill="#E0F2FE" opacity="0.8"/><circle cx="39" cy="62" r="5" fill="#082F49"/><circle cx="61" cy="62" r="5" fill="#082F49"/><path d="M44,73 Q50,79 56,73" fill="none" stroke="#082F49" stroke-width="3.5" stroke-linecap="round"/><circle cx="76" cy="28" r="6" fill="#67E8F9" stroke="#0C4A6E" stroke-width="2.5"/></svg>`
+      },
+      {
+        id: 'starlight',
+        zoneName: '⭐ 星空瞭望台',
+        monsterName: '瞌睡小流星',
+        targetReps: 4,
+        badge: '⭐ 星空守護星',
+        color: '#C084FC',
+        secondaryColor: '#FEF08A',
+        voicePraise: '摘下星星能量囉！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full p-1"><polygon points="50,12 61,38 89,40 67,58 74,86 50,71 26,86 33,58 11,40 39,38" fill="#FDE047" stroke="#6B21A8" stroke-width="4" stroke-linejoin="round"/><path d="M36,50 Q41,45 46,50" fill="none" stroke="#3B0764" stroke-width="3.5" stroke-linecap="round"/><path d="M54,50 Q59,45 64,50" fill="none" stroke="#3B0764" stroke-width="3.5" stroke-linecap="round"/><circle cx="50" cy="60" r="4" fill="#F472B6"/><circle cx="80" cy="20" r="4" fill="#C084FC"/></svg>`
+      },
+      {
+        id: 'temple',
+        zoneName: '☀️ 元氣陽光神殿',
+        monsterName: '太陽守護獸',
+        targetReps: 5,
+        badge: '☀️ 陽光元氣勇者',
+        color: '#FACC15',
+        secondaryColor: '#FB923C',
+        voicePraise: '陽光元氣大爆發！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full p-1"><g stroke="#F97316" stroke-width="5" stroke-linecap="round"><line x1="50" y1="8" x2="50" y2="20"/><line x1="50" y1="80" x2="50" y2="92"/><line x1="8" y1="50" x2="20" y2="50"/><line x1="80" y1="50" x2="92" y2="50"/><line x1="20" y1="20" x2="29" y2="29"/><line x1="71" y1="71" x2="80" y2="80"/><line x1="80" y1="20" x2="71" y2="29"/><line x1="29" y1="71" x2="20" y2="80"/></g><circle cx="50" cy="50" r="27" fill="#FACC15" stroke="#9A3412" stroke-width="4"/><circle cx="40" cy="46" r="5" fill="#431407"/><circle cx="60" cy="46" r="5" fill="#431407"/><circle cx="42" cy="44" r="1.8" fill="#FFF"/><circle cx="62" cy="44" r="1.8" fill="#FFF"/><path d="M40,60 Q50,69 60,60" fill="none" stroke="#431407" stroke-width="4" stroke-linecap="round"/></svg>`
+      }
+    ];
+
+    /* =========================================================================
+       2. 7 大動態全身協調動作庫定義
+       ========================================================================= */
+    const MOVE_LIBRARY = {
+      DIAGONAL: {
+        id: 'DIAGONAL',
+        name: '斜對角大伸展',
+        tag: '#軀幹平衡',
+        praise: '軀幹平衡超穩！',
+        color: '#22D3EE',
+        desc: (v) => v === 0 ? '左手斜上高舉、右手斜下延伸！' : '右手斜上高舉、左手斜下延伸！'
+      },
+      CROSS_MIDLINE: {
+        id: 'CROSS_MIDLINE',
+        name: '跨中線觸碰',
+        tag: '#跨中線協調',
+        praise: '跨中線大成功！',
+        color: '#F472B6',
+        desc: (v) => v === 0 ? '左手跨過身體觸碰右側目標圈！' : '右手跨過身體觸碰左側目標圈！'
+      },
+      LATERAL_SHIFT: {
+        id: 'LATERAL_SHIFT',
+        name: '側向重心轉移',
+        tag: '#重心側移',
+        praise: '重心轉移一百分！',
+        color: '#34D399',
+        desc: (v) => v === 0 ? '身體微微往左移重心，雙手伸向左側！' : '身體微微往右移重心，雙手伸向右側！'
+      },
+      HIGH_LOW: {
+        id: 'HIGH_LOW',
+        name: '高低錯位伸展',
+        tag: '#垂直延伸',
+        praise: '上下延伸好俐落！',
+        color: '#A78BFA',
+        desc: (v) => v === 0 ? '左手高舉過頭、右手穩穩放低側！' : '右手高舉過頭、左手穩穩放低側！'
+      },
+      STAR_REACH: {
+        id: 'STAR_REACH',
+        name: '高舉摘星',
+        tag: '#開胸伸展',
+        praise: '摘到元氣星星囉！',
+        color: '#FACC15',
+        desc: () => '雙手往頭頂斜上方完全伸展摘星！'
+      },
+      LOW_SQUAT: {
+        id: 'LOW_SQUAT',
+        name: '安全微蹲低位',
+        tag: '#下肢肌耐力',
+        praise: '下盤穩如泰山！',
+        color: '#FB923C',
+        desc: () => '膝蓋微彎、雙手穩穩碰觸大腿兩側低位圈！'
+      },
+      HAND_KNEE: {
+        id: 'HAND_KNEE',
+        name: '手腳協調抬膝',
+        tag: '#動態平衡',
+        praise: '手腳協調太厲害了！',
+        color: '#FF4DFF',
+        desc: (v) => v === 0 ? '左手碰上方圈，同時輕抬右膝碰紫粉圈！' : '右手碰上方圈，同時輕抬左膝碰紫粉圈！'
+      }
+    };
+
+    const RANKS = [
+      { minStars: 0, title: 'Lv.1 暖身新手' },
+      { minStars: 3, title: 'Lv.2 平衡學徒' },
+      { minStars: 6, title: 'Lv.3 協調達人' },
+      { minStars: 10, title: 'Lv.4 閃耀勇者' },
+      { minStars: 15, title: 'Lv.5 全身元氣大師' }
+    ];
+
+    /* =========================================================================
+       3. localStorage 讀取與儲存
+       ========================================================================= */
+    const STORAGE_KEY = 'rehab_adventure_fullbody_v2';
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { clearedStages: [], totalStars: 0, totalReps: 0, badges: [] };
+    }
+    function saveProgress(data) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    /* =========================================================================
+       4. 全域狀態
+       ========================================================================= */
+    const state = {
+      screen: 'home',
+      mode: 'adventure',
+      progress: loadProgress(),
+
+      // 無障礙與模式設定
+      postureMode: 'standing', // 'seated' | 'standing' | 'hand_knee'
+      strictHandRule: true,    // true = 指定左右手, false = 不限手部
+      singleHandMode: false,   // true = 單手復健模式
+      reachLevel: 1,           // 0: 溫和, 1: 標準, 2: 完全伸展
+      largeTarget: true,       // true: 加大友善, false: 標準精準
+      holdSeconds: 3,          // 2, 3, 5
+      voiceEnabled: true,
+      facingMode: 'user',
+
+      // 站位校準資料（正規化座標 0~1）
+      calibrating: false,
+      calibHoldTime: 0,
+      calibrated: false,
+      shoulderCenter: { x: 0.5, y: 0.36 },
+      shoulderWidth: 0.20,
+      hipY: 0.62,
+
+      // MediaPipe AI
+      poseLandmarker: null,
+      aiReady: false,
+      aiLoading: false,
+      lastVideoTime: -1,
+      detectedPoses: [],
+
+      // 鏡頭與免鏡頭全身虛擬骨架模擬
+      cameraActive: false,
+      stream: null,
+      simHoldSingle: false,
+      simHoldP1: false,
+      simHoldP2: false,
+      simBody: {
+        leftHand: { x: 0.38, y: 0.56 },
+        rightHand: { x: 0.62, y: 0.56 },
+        leftKnee: { x: 0.44, y: 0.78 },
+        rightKnee: { x: 0.56, y: 0.78 },
+        centerX: 0.50
+      },
+
+      // 當前動態出題狀態
+      currentMoveId: 'DIAGONAL',
+      currentVariant: 0,
+      lastMoveId: '',
+
+      // 關卡與統計狀態
+      stageIndex: 0,
+      stageReps: 0,
+      chargeProgress: 0,
+      wasAllInTarget: false,
+      restTimer: 0,
+      combo: 0,
+      maxCombo: 0,
+      sessionReps: 0,
+      sessionHoldSeconds: 0,
+      moveCounts: {},
+      breatheInterval: null,
+
+      // 雙人對戰狀態
+      p1Score: 0, p2Score: 0, versusWinScore: 5,
+      p1Charge: 0, p2Charge: 0,
+      p1WasIn: false, p2WasIn: false,
+      p1Rest: 0, p2Rest: 0,
+      p1TargetPos: { x: 0.18, y: 0.35 },
+      p2TargetPos: { x: 0.82, y: 0.35 },
+
+      // 60fps 特效陣列
+      particles: [],
+      ambientParticles: [],
+      ambientThemeId: '',
+      ripples: [],
+      energyBalls: [],
+      floatingTexts: [],
+      jointTrails: { leftHand: [], rightHand: [], leftKnee: [], rightKnee: [] },
+      screenShake: 0,
+      lastTime: 0,
+      lastChordTime: 0
+    };
+
+    /* =========================================================================
+       5. MediaPipe PoseLandmarker 初始化
+       ========================================================================= */
+    async function initPoseLandmarker() {
+      if (state.aiReady || state.aiLoading) return;
+      state.aiLoading = true;
+      const badge = document.getElementById('aiStatusBadge');
+      const loadModel = async (delegate) => {
+        if (!PoseLandmarker) {
+          const mp = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+          FilesetResolver = mp.FilesetResolver; PoseLandmarker = mp.PoseLandmarker;
+        }
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        return await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            delegate
+          },
+          runningMode: "VIDEO",
+          numPoses: 2,
+          minPoseDetectionConfidence: 0.45,
+          minPosePresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45
+        });
+      };
+
+      try {
+        state.poseLandmarker = await loadModel("GPU");
+        state.aiReady = true;
+      } catch (e) {
+        try {
+          state.poseLandmarker = await loadModel("CPU");
+          state.aiReady = true;
+        } catch (e2) {
+          if (badge) {
+            badge.textContent = '⚠️ AI 模型離線（可使用全身模擬測試模式）';
+            badge.className = 'px-3 py-1 rounded-full bg-red-950 text-red-300 font-bold text-xs sm:text-sm border border-red-500/50';
+          }
+        }
+      } finally {
+        state.aiLoading = false;
+        if (state.aiReady && badge) {
+          badge.textContent = '✅ AI 全身骨骼模型已就緒';
+          badge.className = 'px-3 py-1 rounded-full bg-emerald-950 text-emerald-300 font-bold text-xs sm:text-sm border border-emerald-500/60';
+        }
+      }
+    }
+
+    /* =========================================================================
+       6. Web Audio 合成音效 + 中文語音
+       ========================================================================= */
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, duration = 0.2, type = 'sine', volume = 0.12) {
+      if (!state.voiceEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(volume, audioCtx.currentTime + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playEnterDing() {
+      playTone(523.25, 0.14, 'sine', 0.11);
+      setTimeout(() => playTone(659.25, 0.18, 'sine', 0.12), 80);
+    }
+    function playChargeTick(p) { playTone(330 + p * 440, 0.12, 'triangle', 0.06); }
+    function playAttackBoom(themeId = 'forest') {
+      if (themeId === 'forest') {
+        // 溫潤木琴 / 風鈴和弦
+        [392.0, 493.88, 587.33, 783.99].forEach((f, i) => setTimeout(() => playTone(f, 0.28, 'sine', 0.15), i * 65));
+      } else if (themeId === 'meadow') {
+        // 輕盈豎琴 / 長笛琶音
+        [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.24, 'triangle', 0.12), i * 55));
+      } else if (themeId === 'stream') {
+        // 清澈水滴泡泡鐘聲
+        [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'sine', 0.14), i * 60));
+      } else if (themeId === 'starlight') {
+        // 夢幻星光鋼片琴閃耀和弦
+        [659.25, 830.61, 987.77, 1318.51].forEach((f, i) => setTimeout(() => playTone(f, 0.34, 'sine', 0.13), i * 75));
+      } else {
+        // 元氣陽光神殿凱旋號角和弦
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => setTimeout(() => playTone(f, 0.30, 'triangle', 0.16), i * 65));
+      }
+    }
+    function playVictoryFanfare() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => setTimeout(() => playTone(f, 0.32, 'triangle', 0.15), i * 110));
+    }
+
+    function speakText(text) {
+      if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-TW';
+        u.rate = 0.96;
+        u.pitch = 1.05;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+    }
+
+    /* =========================================================================
+       7. 動態隨機出題引擎（每次不同方位，絕不連續重複）
+       ========================================================================= */
+    function pickNextMove(speak = true) {
+      const pool = ['DIAGONAL', 'CROSS_MIDLINE', 'LATERAL_SHIFT', 'HIGH_LOW', 'STAR_REACH', 'LOW_SQUAT'];
+      if (state.postureMode === 'hand_knee' && !state.singleHandMode) {
+        pool.push('HAND_KNEE', 'HAND_KNEE'); // 開啟手腳模式時提高出現率
+      }
+      const candidates = pool.filter(id => id !== state.lastMoveId);
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      state.lastMoveId = chosen;
+      state.currentMoveId = chosen;
+      state.currentVariant = Math.random() < 0.5 ? 0 : 1;
+
+      updateAdventureHUD();
+      const mv = MOVE_LIBRARY[chosen];
+      if (speak) {
+        speakText(`${mv.name}！${mv.desc(state.currentVariant)}`);
+      }
+    }
+
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    /**
+     * 依據當前動作類型、姿勢模式、肩寬與伸展幅度，動態計算目標圈座標與指定部位
+     * part: 'leftHand' | 'rightHand' | 'anyHand' | 'leftKnee' | 'rightKnee'
+     */
+    function getAdventureTargets() {
+      const reachMults = [1.35, 1.75, 2.10];
+      const mult = reachMults[state.reachLevel];
+      const sw = clamp(state.shoulderWidth, 0.14, 0.26);
+      const cx = clamp(state.shoulderCenter.x, 0.38, 0.62);
+      const cy = clamp(state.shoulderCenter.y, 0.28, 0.48);
+      const hipY = state.postureMode === 'seated' ? clamp(cy + 0.24, 0.52, 0.64) : clamp(state.hipY, 0.56, 0.72);
+      const r = state.largeTarget ? 0.115 : 0.085;
+      const v = state.currentVariant;
+
+      const makeHand = (x, y, preferredHand) => {
+        const useAny = !state.strictHandRule || state.singleHandMode;
+        const part = useAny ? 'anyHand' : preferredHand;
+        const color = part === 'leftHand' ? '#00E5FF' : (part === 'rightHand' ? '#FFB300' : '#FACC15');
+        const label = part === 'leftHand' ? '左手' : (part === 'rightHand' ? '右手' : '任一手');
+        return { x: clamp(x, 0.11, 0.89), y: clamp(y, 0.14, 0.84), r, part, color, label };
+      };
+
+      const makeKnee = (x, y, kneePart) => ({
+        x: clamp(x, 0.22, 0.78),
+        y: clamp(y, 0.58, 0.82),
+        r: r * 1.05,
+        part: kneePart,
+        color: '#FF4DFF',
+        label: kneePart === 'leftKnee' ? '抬左膝' : '抬右膝'
+      });
+
+      const dx = clamp(sw * mult, 0.20, 0.36);
+      let targets = [];
+
+      switch (state.currentMoveId) {
+        case 'DIAGONAL':
+          if (v === 0) {
+            targets = [makeHand(cx - dx, cy - 0.18, 'leftHand'), makeHand(cx + dx, hipY + 0.04, 'rightHand')];
+          } else {
+            targets = [makeHand(cx - dx, hipY + 0.04, 'leftHand'), makeHand(cx + dx, cy - 0.18, 'rightHand')];
+          }
+          break;
+        case 'CROSS_MIDLINE':
+          // 跨中線：左手碰右側 或 右手碰左側
+          if (v === 0) {
+            targets = [makeHand(cx + dx * 0.85, cy + 0.02, 'leftHand')];
+          } else {
+            targets = [makeHand(cx - dx * 0.85, cy + 0.02, 'rightHand')];
+          }
+          break;
+        case 'LATERAL_SHIFT':
+          // 側向重心轉移：雙手同時往左側或右側延伸
+          if (v === 0) {
+            targets = [makeHand(cx - dx * 1.05, cy - 0.06, 'leftHand'), makeHand(cx - dx * 0.45, cy + 0.10, 'rightHand')];
+          } else {
+            targets = [makeHand(cx + dx * 0.45, cy + 0.10, 'leftHand'), makeHand(cx + dx * 1.05, cy - 0.06, 'rightHand')];
+          }
+          break;
+        case 'HIGH_LOW':
+          if (v === 0) {
+            targets = [makeHand(cx - dx * 0.55, cy - 0.22, 'leftHand'), makeHand(cx + dx * 0.75, hipY + 0.10, 'rightHand')];
+          } else {
+            targets = [makeHand(cx - dx * 0.75, hipY + 0.10, 'leftHand'), makeHand(cx + dx * 0.55, cy - 0.22, 'rightHand')];
+          }
+          break;
+        case 'STAR_REACH':
+          targets = [makeHand(cx - dx * 0.75, cy - 0.22, 'leftHand'), makeHand(cx + dx * 0.75, cy - 0.22, 'rightHand')];
+          break;
+        case 'LOW_SQUAT':
+          const lowY = state.postureMode === 'seated' ? hipY + 0.02 : hipY + 0.12;
+          targets = [makeHand(cx - dx * 0.8, lowY, 'leftHand'), makeHand(cx + dx * 0.8, lowY, 'rightHand')];
+          break;
+        case 'HAND_KNEE':
+          if (v === 0) {
+            targets = [makeHand(cx - dx * 0.8, cy - 0.16, 'leftHand'), makeKnee(cx + sw * 0.55, hipY + 0.08, 'rightKnee')];
+          } else {
+            targets = [makeHand(cx + dx * 0.8, cy - 0.16, 'rightHand'), makeKnee(cx - sw * 0.55, hipY + 0.08, 'leftKnee')];
+          }
+          break;
+        default:
+          targets = [makeHand(cx - dx, cy, 'leftHand'), makeHand(cx + dx, cy, 'rightHand')];
+      }
+
+      // 單手復健模式：自動簡化為單一多方位目標
+      if (state.singleHandMode && targets.length > 1) {
+        return [targets[v % targets.length]];
+      }
+      return targets;
+    }
+
+    function randomizeVersusTarget(player) {
+      const y = 0.22 + Math.random() * 0.44;
+      if (player === 1) {
+        state.p1TargetPos = { x: 0.12 + Math.random() * 0.24, y };
+      } else {
+        state.p2TargetPos = { x: 0.64 + Math.random() * 0.24, y };
+      }
+    }
+
+    /* =========================================================================
+       8. UI 渲染與設定切換
+       ========================================================================= */
+    function renderHomeMeta() {
+      const p = state.progress;
+      document.getElementById('headerTotalStars').textContent = p.totalStars;
+      document.getElementById('homeTotalReps').textContent = p.totalReps;
+      let rankTitle = RANKS[0].title;
+      for (const r of RANKS) if (p.totalStars >= r.minStars) rankTitle = r.title;
+      document.getElementById('playerRankBadge').textContent = rankTitle;
+
+      document.getElementById('homeMapGrid').innerHTML = STAGES.map((st, idx) => {
+        const cleared = p.clearedStages.includes(st.id);
+        return `
+          <div class="bg-zinc-900/90 rounded-2xl p-3 border-2 ${cleared ? 'border-yellow-400' : 'border-zinc-700'} flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black px-2 py-0.5 rounded-md ${cleared ? 'bg-yellow-400 text-black' : 'bg-zinc-800 text-zinc-300'}">第 ${idx + 1} 關</span>
+              <span class="text-sm">${cleared ? '⭐⭐⭐' : '🔒'}</span>
+            </div>
+            <div class="font-black text-base text-white">${st.zoneName}</div>
+            <div class="text-xs text-zinc-400">${st.monsterName}</div>
+          </div>`;
+      }).join('');
+
+      const bList = document.getElementById('homeBadgesList');
+      bList.innerHTML = p.badges.length === 0
+        ? '<span class="text-zinc-500">尚未解鎖，快開始第一場冒險吧！</span>'
+        : p.badges.map(b => `<span class="px-3 py-1 rounded-full bg-purple-900/80 border border-purple-400 text-purple-200">${b}</span>`).join('');
+    }
+
+    function renderAdventureProgressBar() {
+      document.getElementById('mapNodesContainer').innerHTML = STAGES.map((st, idx) => {
+        const isCurrent = idx === state.stageIndex;
+        const isDone = idx < state.stageIndex || state.progress.clearedStages.includes(st.id);
+        return `
+          <div class="flex items-center flex-1 min-w-[100px]">
+            <button onclick="jumpToStage(${idx})" title="點擊直接體驗「${st.zoneName}」"
+              class="flex flex-col items-center flex-1 group cursor-pointer focus:outline-none">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm border-2 transition-transform group-hover:scale-110 ${
+                isCurrent ? 'bg-yellow-400 text-black border-white scale-110 shadow-lg' :
+                isDone ? 'bg-emerald-500 text-black border-emerald-300' :
+                'bg-zinc-800 text-zinc-300 border-zinc-600 group-hover:border-yellow-400'
+              }">${isDone && !isCurrent ? '✓' : idx + 1}</div>
+              <span class="text-[11px] sm:text-xs font-bold mt-1 whitespace-nowrap ${isCurrent ? 'text-yellow-300' : 'text-zinc-300 group-hover:text-white'}">${st.zoneName}</span>
+            </button>
+            ${idx < STAGES.length - 1 ? `<div class="h-1 flex-1 rounded ${isDone ? 'bg-emerald-400' : 'bg-zinc-700'} mx-1 -mt-4"></div>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    function jumpToStage(idx) {
+      if (idx < 0 || idx >= STAGES.length) return;
+      state.stageIndex = idx;
+      state.stageReps = 0;
+      state.chargeProgress = 0;
+      state.wasAllInTarget = false;
+      state.restTimer = 0;
+      state.ambientParticles = [];
+      state.ambientThemeId = '';
+      pickNextMove(false);
+      const st = STAGES[idx];
+      showToast(`✨ 已切換至第 ${idx + 1} 關：${st.zoneName}`);
+      speakText(`歡迎來到${st.zoneName}！`);
+    }
+
+    function updateAdventureHUD() {
+      const st = STAGES[state.stageIndex];
+      const mv = MOVE_LIBRARY[state.currentMoveId] || MOVE_LIBRARY.DIAGONAL;
+      document.getElementById('stageBadge').textContent = `第 ${state.stageIndex + 1} 關・${st.zoneName}`;
+      document.getElementById('monsterName').textContent = st.monsterName;
+      document.getElementById('moveTagBadge').textContent = mv.tag;
+      document.getElementById('moveInstruction').textContent = `${mv.name}：${mv.desc(state.currentVariant)}`;
+      document.getElementById('monsterAvatar').innerHTML = st.svg;
+      document.getElementById('monsterProgressText').textContent = `本關進度：${state.stageReps} / ${st.targetReps} 次`;
+
+      const hpPct = Math.max(0, ((st.targetReps - state.stageReps) / st.targetReps) * 100);
+      document.getElementById('monsterHpBar').style.width = hpPct + '%';
+
+      const cb = document.getElementById('comboBadge');
+      if (state.combo >= 2) { cb.textContent = `🔥 COMBO x${state.combo}`; cb.classList.remove('hidden'); }
+      else cb.classList.add('hidden');
+
+      renderAdventureProgressBar();
+    }
+
+    function cyclePostureMode() {
+      const order = ['standing', 'seated', 'hand_knee'];
+      const labels = {
+        standing: '🧍 站姿全身平衡',
+        seated: '🪑 坐姿友善',
+        hand_knee: '🦵 進階手腳協調'
+      };
+      const classes = {
+        standing: 'bg-emerald-500 text-black',
+        seated: 'bg-blue-600 text-white',
+        hand_knee: 'bg-fuchsia-500 text-black'
+      };
+      state.postureMode = order[(order.indexOf(state.postureMode) + 1) % order.length];
+      document.getElementById('lblPostureTop').textContent = labels[state.postureMode];
+      document.getElementById('btnPostureTop').className = `btn-accessible px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1 ${classes[state.postureMode]}`;
+      showToast(`已切換為：${labels[state.postureMode]}`);
+      if (state.screen === 'game' && state.mode === 'adventure') pickNextMove(false);
+    }
+
+    function toggleHandRule() {
+      state.strictHandRule = !state.strictHandRule;
+      const el = document.getElementById('btnHandRule');
+      el.textContent = state.strictHandRule ? '🎯 指定左右手' : '✨ 不限手部（友善）';
+      el.className = state.strictHandRule
+        ? 'btn-accessible px-3 py-2 rounded-xl bg-cyan-600 text-white text-xs sm:text-sm font-black'
+        : 'btn-accessible px-3 py-2 rounded-xl bg-yellow-400 text-black text-xs sm:text-sm font-black';
+      showToast(state.strictHandRule ? '已開啟「指定左右手」，強化左右腦協調！' : '已切換為「不限手部」，任一手碰觸即可！');
+    }
+
+    function toggleSingleHand() {
+      state.singleHandMode = !state.singleHandMode;
+      const el = document.getElementById('btnSingleHand');
+      el.textContent = state.singleHandMode ? '🖐️ 單手模式：開' : '🖐️ 單手模式：關';
+      el.className = state.singleHandMode
+        ? 'btn-accessible px-3 py-2 rounded-xl bg-amber-400 text-black text-xs sm:text-sm font-black'
+        : 'btn-accessible px-3 py-2 rounded-xl bg-zinc-800 text-amber-300 text-xs sm:text-sm font-black';
+      showToast(state.singleHandMode ? '已開啟單手模式（單一多方位目標）' : '已恢復雙目標全身協調模式');
+    }
+
+    function cycleReachLevel() {
+      state.reachLevel = (state.reachLevel + 1) % 3;
+      const names = ['溫和', '標準', '完全伸展'];
+      document.getElementById('btnReach').textContent = `📏 伸展幅度：${names[state.reachLevel]}`;
+      showToast(`伸展幅度已調整為：${names[state.reachLevel]}`);
+    }
+
+    function toggleTargetSize() {
+      state.largeTarget = !state.largeTarget;
+      document.getElementById('btnTargetSize').textContent = state.largeTarget ? '⭕ 目標圈：加大友善' : '⭕ 目標圈：標準精準';
+    }
+
+    function setHoldSeconds(sec) {
+      state.holdSeconds = sec;
+      [2, 3, 5].forEach(s => {
+        const b = document.getElementById('holdBtn' + s);
+        if (b) b.className = s === sec
+          ? 'btn-accessible px-4 py-2 rounded-xl text-base font-black bg-yellow-400 text-black'
+          : 'btn-accessible px-4 py-2 rounded-xl text-base font-black bg-zinc-800 text-white';
+      });
+      const q = document.getElementById('btnQuickHold');
+      if (q) q.textContent = `⏱️ 維持：${sec}秒`;
+      playTone(587.33, 0.12);
+    }
+
+    function cycleHoldSeconds() {
+      const next = state.holdSeconds === 2 ? 3 : (state.holdSeconds === 3 ? 5 : 2);
+      setHoldSeconds(next);
+      showToast(`維持秒數已調整為 ${next} 秒`);
+    }
+
+    function toggleVoice() {
+      state.voiceEnabled = !state.voiceEnabled;
+      const btn = document.getElementById('btnVoice');
+      const lbl = document.getElementById('lblVoice');
+      if (state.voiceEnabled) {
+        btn.className = 'btn-accessible px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black bg-yellow-400 text-black flex items-center gap-1';
+        lbl.textContent = '語音開';
+        speakText('語音鼓勵已開啟！');
+      } else {
+        btn.className = 'btn-accessible px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black bg-zinc-800 text-zinc-400 flex items-center gap-1';
+        lbl.textContent = '語音關';
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      }
+    }
+
+    async function flipCamera() {
+      state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+      showToast(state.facingMode === 'user' ? '已切換為前鏡頭（鏡像）' : '已切換為後鏡頭');
+      if (state.screen === 'game') await startCamera();
+    }
+
+    /* =========================================================================
+       9. 站位校準與鏡頭控制
+       ========================================================================= */
+    function openCalibration() {
+      if (state.screen !== 'game') { startGame('adventure', true); return; }
+      state.calibrating = true;
+      state.calibHoldTime = 0;
+      document.getElementById('calibrationOverlay').classList.remove('hidden');
+      document.getElementById('calibProgressBar').style.width = '0%';
+      speakText('請退後至合適距離，讓雙肩與身體對齊發光虛線框喔！');
+    }
+
+    function applyCalibrationNow() {
+      state.calibrated = true;
+      state.calibrating = false;
+      document.getElementById('calibrationOverlay').classList.add('hidden');
+      playEnterDing();
+      showToast('✅ 站位校準完成！目標圈已依您的全身比例調整');
+    }
+
+    function closeCalibration() {
+      state.calibrating = false;
+      document.getElementById('calibrationOverlay').classList.add('hidden');
+    }
+
+    async function startCamera() {
+      const video = document.getElementById('webcamVideo');
+      const overlay = document.getElementById('cameraOverlay');
+      if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.cameraActive = false; overlay.classList.remove('hidden'); return;
+      }
+      try {
+        overlay.classList.remove('hidden');
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: state.facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        state.stream = stream;
+        video.srcObject = stream;
+        await video.play();
+        state.cameraActive = true;
+        if (!state.aiReady) await initPoseLandmarker();
+        overlay.classList.add('hidden');
+      } catch (err) {
+        state.cameraActive = false;
+        overlay.classList.remove('hidden');
+      }
+    }
+
+    function dismissCameraOverlay() {
+      document.getElementById('cameraOverlay').classList.add('hidden');
+      showToast('已啟用免鏡頭模擬模式：按住下方按鈕，虛擬全身骨架將示範所有動作！');
+    }
+
+    function switchScreen(name) {
+      state.screen = name;
+      ['Home', 'Game', 'StageClear', 'Summary'].forEach(s => {
+        const el = document.getElementById('screen' + s);
+        if (s.toLowerCase() === name.toLowerCase()) { el.classList.remove('hidden'); el.classList.add('flex'); }
+        else { el.classList.add('hidden'); el.classList.remove('flex'); }
+      });
+    }
+
+    async function startGame(mode, triggerCalib = false) {
+      initAudio();
+      state.mode = mode;
+      state.sessionReps = 0;
+      state.sessionHoldSeconds = 0;
+      state.combo = 0;
+      state.maxCombo = 0;
+      state.moveCounts = {};
+      state.particles = []; state.ripples = []; state.energyBalls = []; state.floatingTexts = [];
+      state.detectedPoses = [];
+
+      if (mode === 'adventure') {
+        state.stageIndex = 0; state.stageReps = 0; state.chargeProgress = 0;
+        state.wasAllInTarget = false; state.restTimer = 0; state.lastMoveId = '';
+        document.getElementById('adventureProgressBar').classList.remove('hidden');
+        document.getElementById('hudAdventure').classList.remove('hidden');
+        document.getElementById('hudVersus').classList.add('hidden');
+        document.getElementById('simControlsSingle').classList.remove('hidden');
+        document.getElementById('simControlsVersus').classList.add('hidden');
+        pickNextMove(true);
+      } else {
+        state.p1Score = 0; state.p2Score = 0;
+        state.p1Charge = 0; state.p2Charge = 0;
+        state.p1WasIn = false; state.p2WasIn = false;
+        state.p1Rest = 0; state.p2Rest = 0;
+        randomizeVersusTarget(1); randomizeVersusTarget(2);
+        document.getElementById('adventureProgressBar').classList.add('hidden');
+        document.getElementById('hudAdventure').classList.add('hidden');
+        document.getElementById('hudVersus').classList.remove('hidden');
+        document.getElementById('simControlsSingle').classList.add('hidden');
+        document.getElementById('simControlsVersus').classList.remove('hidden');
+        document.getElementById('p1Score').textContent = '0';
+        document.getElementById('p2Score').textContent = '0';
+        speakText('雙人動態平衡賽開始！目標圈每次都會變換方位，先達五分獲勝！');
+      }
+
+      switchScreen('game');
+      resizeCanvas();
+      await startCamera();
+      if (triggerCalib && state.cameraActive) openCalibration();
+    }
+
+    function returnHome() {
+      if (state.breatheInterval) clearInterval(state.breatheInterval);
+      if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+      state.cameraActive = false; state.calibrating = false;
+      document.getElementById('calibrationOverlay').classList.add('hidden');
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      renderHomeMeta();
+      switchScreen('home');
+    }
+
+    function restartCurrentMode() { startGame(state.mode); }
+
+    /* =========================================================================
+       10. 過關緩和呼吸 & 成果卡長條圖統計
+       ========================================================================= */
+    function triggerStageClear() {
+      playVictoryFanfare();
+      const st = STAGES[state.stageIndex];
+      if (!state.progress.clearedStages.includes(st.id)) {
+        state.progress.clearedStages.push(st.id);
+        state.progress.totalStars += 3;
+      }
+      if (!state.progress.badges.includes(st.badge)) state.progress.badges.push(st.badge);
+      state.progress.totalReps += st.targetReps;
+      saveProgress(state.progress);
+      renderHomeMeta();
+
+      if (state.stageIndex >= STAGES.length - 1) {
+        finishGame('👑 恭喜！5 大全身協調關卡全數制霸！', '您完成了所有平衡與協調挑戰，獲得「全身協調勇者」稱號！');
+        return;
+      }
+
+      document.getElementById('clearStageTag').textContent = `第 ${state.stageIndex + 1} 關過關！`;
+      document.getElementById('clearStageTitle').textContent = `${st.zoneName}・完美突破！`;
+      document.getElementById('clearBadgeName').textContent = st.badge;
+      speakText(`太棒了！第${state.stageIndex + 1}關${st.zoneName}過關！請放下雙手深呼吸休息五秒！`);
+      switchScreen('StageClear');
+
+      let sec = 5;
+      const cdEl = document.getElementById('breatheCountdown');
+      cdEl.textContent = `${sec} 秒`;
+      if (state.breatheInterval) clearInterval(state.breatheInterval);
+      state.breatheInterval = setInterval(() => {
+        sec--;
+        cdEl.textContent = sec > 0 ? `${sec} 秒` : '✨ 準備好了！';
+        if (sec <= 0) clearInterval(state.breatheInterval);
+      }, 1000);
+    }
+
+    function goToNextStage() {
+      if (state.breatheInterval) clearInterval(state.breatheInterval);
+      state.stageIndex++; state.stageReps = 0; state.chargeProgress = 0;
+      state.wasAllInTarget = false; state.restTimer = 0;
+      switchScreen('game');
+      resizeCanvas();
+      pickNextMove(true);
+    }
+
+    function finishGame(title, subtitle) {
+      playVictoryFanfare();
+      if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+      state.cameraActive = false;
+      document.getElementById('summaryTitle').textContent = title;
+      document.getElementById('summarySubtitle').textContent = subtitle;
+      document.getElementById('statReps').textContent = `${state.sessionReps} 次`;
+      document.getElementById('statSeconds').textContent = `${Math.round(state.sessionHoldSeconds)} 秒`;
+      document.getElementById('statMaxCombo').textContent = `x${Math.max(1, state.maxCombo)}`;
+
+      // 渲染各類動作視覺化長條圖
+      const chart = document.getElementById('moveStatsChart');
+      const keys = Object.keys(MOVE_LIBRARY);
+      const maxCount = Math.max(1, ...keys.map(k => state.moveCounts[k] || 0));
+      chart.innerHTML = keys.map(k => {
+        const mv = MOVE_LIBRARY[k];
+        const c = state.moveCounts[k] || 0;
+        const pct = Math.round((c / maxCount) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between font-bold">
+              <span class="text-zinc-200">${mv.name} <span class="text-xs text-zinc-400">${mv.tag}</span></span>
+              <span class="text-yellow-300">${c} 次</span>
+            </div>
+            <div class="w-full h-3 bg-zinc-800 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-700" style="width:${c > 0 ? Math.max(8, pct) : 0}%; background:${mv.color}"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      speakText(`${title} 您今天總共完成了${state.sessionReps}次全身協調伸展，太棒了！`);
+      switchScreen('Summary');
+    }
+
+    /* =========================================================================
+       11. 60fps 主題環境粒子、特效與 Canvas 繪製引擎
+       ========================================================================= */
+    function initAmbientParticles(themeId, w, h) {
+      state.ambientThemeId = themeId;
+      state.ambientParticles = [];
+      const count = themeId === 'starlight' ? 36 : 24;
+      for (let i = 0; i < count; i++) {
+        state.ambientParticles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          size: 3 + Math.random() * 7,
+          vx: (Math.random() - 0.5) * 24,
+          vy: (Math.random() - 0.5) * 24,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.25 + Math.random() * 0.45,
+          isShooting: false
+        });
+      }
+    }
+
+    function renderAmbientTheme(ctx, dt, w, h, themeId) {
+      if (state.ambientThemeId !== themeId || state.ambientParticles.length === 0) {
+        initAmbientParticles(themeId, w, h);
+      }
+      const now = performance.now() / 1000;
+      ctx.save();
+
+      if (themeId === 'temple') {
+        // 陽光神殿：頂部柔和金色太陽光芒
+        const grad = ctx.createRadialGradient(w / 2, -20, 10, w / 2, 0, h * 0.85);
+        grad.addColorStop(0, 'rgba(250, 204, 21, 0.22)');
+        grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      for (const p of state.ambientParticles) {
+        p.phase += dt * 2.2;
+        if (themeId === 'forest') {
+          // 晨露森林：漂浮螢火蟲與輕飄嫩葉
+          p.x += Math.sin(p.phase) * 14 * dt;
+          p.y -= (10 + p.size * 1.5) * dt;
+          if (p.y < -15) { p.y = h + 15; p.x = Math.random() * w; }
+          const glow = 0.35 + 0.45 * Math.abs(Math.sin(p.phase));
+          ctx.globalAlpha = glow * 0.7;
+          ctx.fillStyle = p.size > 6.5 ? '#4ADE80' : '#FEF08A';
+          ctx.beginPath();
+          if (p.size > 6.5) ctx.ellipse(p.x, p.y, p.size, p.size * 0.5, p.phase, 0, Math.PI * 2);
+          else ctx.arc(p.x, p.y, p.size * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (themeId === 'meadow') {
+          // 花海草原：粉嫩花瓣隨微風斜飄
+          p.x += (28 + p.size * 3) * dt;
+          p.y += (14 + Math.sin(p.phase) * 12) * dt;
+          if (p.x > w + 15) { p.x = -15; p.y = Math.random() * h; }
+          if (p.y > h + 15) { p.y = -15; }
+          ctx.globalAlpha = 0.55;
+          ctx.fillStyle = p.size > 6 ? '#F9A8D4' : '#FDE68A';
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.phase);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (themeId === 'stream') {
+          // 溪流瀑布：上升透明水藍泡泡
+          p.x += Math.sin(p.phase) * 10 * dt;
+          p.y -= (24 + p.size * 2.5) * dt;
+          if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
+          ctx.globalAlpha = 0.48;
+          ctx.strokeStyle = '#67E8F9';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 1.1, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.4)';
+          ctx.beginPath();
+          ctx.arc(p.x - p.size * 0.35, p.y - p.size * 0.35, p.size * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (themeId === 'starlight') {
+          // 星空瞭望台：閃爍繁星與偶發流星
+          const tw = 0.2 + 0.65 * Math.abs(Math.sin(p.phase * 1.3));
+          ctx.globalAlpha = tw;
+          ctx.fillStyle = p.size > 6 ? '#C084FC' : '#FEF08A';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          if (p === state.ambientParticles[0] && Math.sin(now * 0.7) > 0.92) {
+            const sx = ((now * 260) % (w + 200)) - 100;
+            const sy = h * 0.14 + sx * 0.15;
+            ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 55, sy - 12); ctx.stroke();
+          }
+        } else {
+          // 陽光神殿：緩緩上升的溫暖金光微粒
+          p.y -= (18 + p.size * 2) * dt;
+          p.x += Math.cos(p.phase) * 10 * dt;
+          if (p.y < -15) { p.y = h + 15; p.x = Math.random() * w; }
+          ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(p.phase));
+          ctx.fillStyle = p.size > 6 ? '#FACC15' : '#FB923C';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function spawnExplosion(x, y, count = 48, themeId = 'forest') {
+      const palettes = {
+        forest: ['#4ADE80', '#22C55E', '#A7F3D0', '#FEF08A', '#FFFFFF'],
+        meadow: ['#F472B6', '#FBCFE8', '#FDE68A', '#FB7185', '#FFFFFF'],
+        stream: ['#22D3EE', '#38BDF8', '#BAE6FD', '#67E8F9', '#FFFFFF'],
+        starlight: ['#C084FC', '#FDE047', '#818CF8', '#E9D5FF', '#FFFFFF'],
+        temple: ['#FACC15', '#FB923C', '#FDE047', '#F43F5E', '#FFFFFF']
+      };
+      const colors = palettes[themeId] || palettes.forest;
+      const shapeMap = { forest: 'leaf', meadow: 'petal', stream: 'bubble', starlight: 'star', temple: 'ribbon' };
+      const mainShape = shapeMap[themeId] || 'circle';
+
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 90 + Math.random() * 240;
+        state.particles.push({
+          x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+          life: 1.0, decay: 0.85 + Math.random() * 0.55,
+          size: 6 + Math.random() * 8, shape: i % 3 === 0 ? 'circle' : mainShape,
+          color: colors[i % colors.length], rot: Math.random() * Math.PI * 2
+        });
+      }
+      state.screenShake = 0.28;
+    }
+    function drawTargetCircle(ctx, x, y, radius, baseColor, isIn, progress, label, themeId = '') {
+      ctx.save();
+      const now = performance.now();
+      const r = radius * (isIn ? 1.04 : 1 + Math.sin(now / 320) * 0.045);
+
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = isIn ? 'rgba(0, 255, 136, 0.30)' : (baseColor + '24');
+      ctx.fill();
+
+      ctx.lineWidth = isIn ? 7 : 5;
+      ctx.strokeStyle = isIn ? '#00FF88' : baseColor;
+      ctx.shadowColor = isIn ? '#00FF88' : baseColor;
+      ctx.shadowBlur = isIn ? 22 : 12;
+      if (!isIn) { ctx.setLineDash([14, 10]); ctx.lineDashOffset = -(now / 30); }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
+
+      // 主題外圍微裝飾（不影響原有防混淆顏色辨識）
+      if (themeId) {
+        ctx.save();
+        const orbitR = r + 15;
+        const spin = now / 900;
+        ctx.globalAlpha = 0.8;
+        if (themeId === 'forest') {
+          for (let i = 0; i < 4; i++) {
+            const a = spin + (i * Math.PI) / 2;
+            ctx.fillStyle = i % 2 === 0 ? '#4ADE80' : '#A7F3D0';
+            ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * orbitR, y + Math.sin(a) * orbitR, 7, 4, a, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (themeId === 'meadow') {
+          for (let i = 0; i < 6; i++) {
+            const a = spin + (i * Math.PI) / 3;
+            ctx.fillStyle = '#F9A8D4';
+            ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * orbitR, y + Math.sin(a) * orbitR, 7, 4.5, a, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (themeId === 'stream') {
+          const wave = ((now / 1200) % 1);
+          ctx.strokeStyle = `rgba(103, 232, 249, ${0.7 * (1 - wave)})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(x, y, r + 6 + wave * 24, 0, Math.PI * 2); ctx.stroke();
+        } else if (themeId === 'starlight') {
+          for (let i = 0; i < 4; i++) {
+            const a = -spin + (i * Math.PI) / 2;
+            ctx.fillStyle = '#FEF08A';
+            ctx.beginPath(); ctx.arc(x + Math.cos(a) * orbitR, y + Math.sin(a) * orbitR, 4.5, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (themeId === 'temple') {
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 3;
+          for (let i = 0; i < 8; i++) {
+            const a = spin * 0.6 + (i * Math.PI) / 4;
+            ctx.beginPath();
+            ctx.moveTo(x + Math.cos(a) * (r + 10), y + Math.sin(a) * (r + 10));
+            ctx.lineTo(x + Math.cos(a) * (r + 20), y + Math.sin(a) * (r + 20));
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      if (progress > 0.01) {
+        ctx.beginPath();
+        ctx.arc(x, y, r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
+        ctx.lineWidth = 11;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#00FF88';
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.95)';
+      ctx.shadowBlur = 8;
+      const fs = Math.max(15, Math.floor(radius * 0.29));
+      ctx.font = `900 ${fs}px "Noto Sans TC", sans-serif`;
+
+      if (isIn && progress > 0.03) {
+        const rem = Math.max(0.1, state.holdSeconds * (1 - progress)).toFixed(1);
+        ctx.fillStyle = '#00FF88';
+        ctx.fillText('穩住 ✓', x, y - fs * 0.6);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(`${rem}s`, x, y + fs * 0.65);
+      } else {
+        ctx.fillStyle = isIn ? '#00FF88' : '#FFFFFF';
+        ctx.fillText(isIn ? '穩住 ✓' : label, x, y);
+      }
+      ctx.restore();
+    }
+
+    function drawFlowingBeam(ctx, x1, y1, x2, y2, color, themeId = 'forest') {
+      ctx.save();
+      const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+      grad.addColorStop(0, '#00FF88'); grad.addColorStop(0.5, color); grad.addColorStop(1, '#FACC15');
+      ctx.strokeStyle = grad; ctx.lineWidth = themeId === 'temple' ? 10 : 7;
+      ctx.shadowColor = color; ctx.shadowBlur = 16;
+      ctx.setLineDash(themeId === 'stream' ? [12, 10] : [18, 12]);
+      ctx.lineDashOffset = -(performance.now() / 14);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      if (themeId === 'meadow' || themeId === 'forest') {
+        const mx = (x1 + x2) / 2 + Math.sin(performance.now() / 160) * 26;
+        const my = (y1 + y2) / 2;
+        ctx.quadraticCurveTo(mx, my, x2, y2);
+      } else {
+        ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawVirtualSkeleton(ctx, w, h, targets) {
+      // 決定虛擬骨架的目標關節位置
+      const sb = state.simBody;
+      let goalL = { x: 0.37, y: 0.54 }, goalR = { x: 0.63, y: 0.54 };
+      let goalLK = { x: 0.44, y: 0.78 }, goalRK = { x: 0.56, y: 0.78 };
+      let goalCenterX = 0.50;
+
+      if (state.simHoldSingle && targets.length > 0) {
+        targets.forEach(t => {
+          if (t.part === 'leftHand' || (t.part === 'anyHand' && t.x <= 0.5)) goalL = { x: t.x, y: t.y };
+          else if (t.part === 'rightHand' || (t.part === 'anyHand' && t.x > 0.5)) goalR = { x: t.x, y: t.y };
+          else if (t.part === 'leftKnee') goalLK = { x: t.x, y: t.y };
+          else if (t.part === 'rightKnee') goalRK = { x: t.x, y: t.y };
+        });
+        if (state.currentMoveId === 'LATERAL_SHIFT') {
+          goalCenterX = state.currentVariant === 0 ? 0.43 : 0.57;
+        }
+      }
+
+      const lerp = (a, b, f) => a + (b - a) * f;
+      sb.leftHand.x = lerp(sb.leftHand.x, goalL.x, 0.14); sb.leftHand.y = lerp(sb.leftHand.y, goalL.y, 0.14);
+      sb.rightHand.x = lerp(sb.rightHand.x, goalR.x, 0.14); sb.rightHand.y = lerp(sb.rightHand.y, goalR.y, 0.14);
+      sb.leftKnee.x = lerp(sb.leftKnee.x, goalLK.x, 0.14); sb.leftKnee.y = lerp(sb.leftKnee.y, goalLK.y, 0.14);
+      sb.rightKnee.x = lerp(sb.rightKnee.x, goalRK.x, 0.14); sb.rightKnee.y = lerp(sb.rightKnee.y, goalRK.y, 0.14);
+      sb.centerX = lerp(sb.centerX, goalCenterX, 0.12);
+
+      const cx = sb.centerX * w;
+      const head = { x: cx, y: h * 0.22 };
+      const lSh = { x: cx - w * 0.08, y: h * 0.34 }, rSh = { x: cx + w * 0.08, y: h * 0.34 };
+      const lHip = { x: cx - w * 0.06, y: h * 0.58 }, rHip = { x: cx + w * 0.06, y: h * 0.58 };
+      const lH = { x: sb.leftHand.x * w, y: sb.leftHand.y * h };
+      const rH = { x: sb.rightHand.x * w, y: sb.rightHand.y * h };
+      const lK = { x: sb.leftKnee.x * w, y: sb.leftKnee.y * h };
+      const rK = { x: sb.rightKnee.x * w, y: sb.rightKnee.y * h };
+      const lF = { x: cx - w * 0.07, y: h * 0.92 }, rF = { x: cx + w * 0.07, y: h * 0.92 };
+
+      // 繪製發光虛擬全身骨架
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 229, 255, 0.75)';
+      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.shadowColor = '#00E5FF'; ctx.shadowBlur = 12;
+      const segs = [
+        [lSh, rSh], [lSh, lHip], [rSh, rHip], [lHip, rHip],
+        [lSh, lH], [rSh, rH], [lHip, lK], [lK, lF], [rHip, rK], [rK, rF]
+      ];
+      segs.forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
+      ctx.beginPath(); ctx.arc(head.x, head.y, h * 0.06, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      return { leftHand: lH, rightHand: rH, leftKnee: lK, rightKnee: rK };
+    }
+
+    function drawJointDot(ctx, pt, color, trailKey) {
+      if (!pt) return;
+      const trail = state.jointTrails[trailKey];
+      if (trail) {
+        trail.push({ x: pt.x, y: pt.y });
+        if (trail.length > 9) trail.shift();
+        for (let i = 0; i < trail.length; i++) {
+          const ratio = (i + 1) / trail.length;
+          ctx.beginPath();
+          ctx.arc(trail[i].x, trail[i].y, 4 + ratio * 8, 0, Math.PI * 2);
+          ctx.fillStyle = color + Math.floor(ratio * 90).toString(16).padStart(2, '0');
+          ctx.fill();
+        }
+      }
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+    }
+
+    /* =========================================================================
+       12. 主 60fps 遊戲迴圈
+       ========================================================================= */
+    function gameLoop(timestamp) {
+      const dt = Math.min(0.1, (timestamp - state.lastTime) / 1000 || 0.016);
+      state.lastTime = timestamp;
+
+      if (state.screen === 'game') {
+        const w = canvas.width, h = canvas.height;
+        ctx.save();
+        if (state.screenShake > 0) {
+          state.screenShake = Math.max(0, state.screenShake - dt);
+          const mag = state.screenShake * 18;
+          ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+        }
+
+        ctx.clearRect(0, 0, w, h);
+        const video = document.getElementById('webcamVideo');
+        const isMirrored = state.facingMode === 'user';
+        let playerJoints = []; // [{ leftHand, rightHand, leftKnee, rightKnee }]
+
+        if (state.cameraActive && video.readyState >= 2) {
+          const m = getVideoCoverMetrics(video, w, h);
+          ctx.save();
+          if (isMirrored) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+          ctx.drawImage(video, m.offsetX, m.offsetY, m.dw, m.dh);
+          ctx.restore();
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+          ctx.fillRect(0, 0, w, h);
+
+          if (state.aiReady && state.poseLandmarker && video.currentTime !== state.lastVideoTime) {
+            state.lastVideoTime = video.currentTime;
+            try {
+              const res = state.poseLandmarker.detectForVideo(video, performance.now());
+              state.detectedPoses = res.landmarks || [];
+            } catch (e) {}
+          }
+
+          // 自動平滑追蹤肩寬、肩中心與髖部高度
+          if (!state.calibrated && state.detectedPoses.length > 0) {
+            const lms = state.detectedPoses[0];
+            if (lms[11] && lms[12] && (lms[11].visibility ?? 1) > 0.4) {
+              const sw = Math.abs(lms[11].x - lms[12].x);
+              const scx = isMirrored ? (1 - (lms[11].x + lms[12].x) / 2) : ((lms[11].x + lms[12].x) / 2);
+              const scy = (lms[11].y + lms[12].y) / 2;
+              state.shoulderWidth += (sw - state.shoulderWidth) * 0.08;
+              state.shoulderCenter.x += (scx - state.shoulderCenter.x) * 0.08;
+              state.shoulderCenter.y += (scy - state.shoulderCenter.y) * 0.08;
+              if (lms[23] && lms[24]) {
+                state.hipY += (((lms[23].y + lms[24].y) / 2) - state.hipY) * 0.08;
+              }
+            }
+          }
+
+          // 繪製全身骨架（含手腕、髖部、膝蓋、腳踝）
+          const conns = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+          state.detectedPoses.forEach(lms => {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(0, 229, 255, 0.72)';
+            ctx.lineWidth = 5; ctx.lineCap = 'round';
+            conns.forEach(([a, b]) => {
+              if (lms[a] && lms[b] && (lms[a].visibility ?? 1) > 0.35 && (lms[b].visibility ?? 1) > 0.35) {
+                const pA = lmToCanvas(lms[a], m, isMirrored), pB = lmToCanvas(lms[b], m, isMirrored);
+                ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+              }
+            });
+            ctx.restore();
+
+            // 鏡像模式下：MediaPipe Landmark 15 是使用者真實左手（畫面右側或左側依鏡像而定）
+            const getPt = (idx) => (lms[idx] && (lms[idx].visibility ?? 1) > 0.32) ? lmToCanvas(lms[idx], m, isMirrored) : null;
+            playerJoints.push({
+              leftHand: getPt(15),
+              rightHand: getPt(16),
+              leftKnee: getPt(25),
+              rightKnee: getPt(26)
+            });
+          });
+
+          document.getElementById('poseIndicator').textContent = state.detectedPoses.length > 0
+            ? `🦴 已偵測 ${state.detectedPoses.length} 位玩家全身骨架`
+            : '👀 請站至鏡頭前讓身體完整入鏡';
+        } else {
+          // 免鏡頭模擬模式背景與發光虛擬全身骨架
+          const grad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7);
+          grad.addColorStop(0, '#161626'); grad.addColorStop(1, '#050508');
+          ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+          document.getElementById('poseIndicator').textContent = '🎮 免鏡頭全身虛擬模擬模式（按住下方按鈕自動示範）';
+
+          if (state.mode === 'adventure') {
+            const targets = getAdventureTargets();
+            playerJoints.push(drawVirtualSkeleton(ctx, w, h, targets));
+          } else {
+            const p1Hand = state.simHoldP1 ? { x: state.p1TargetPos.x * w, y: state.p1TargetPos.y * h } : { x: w * 0.25, y: h * 0.75 };
+        // 繪製主題環境背景粒子（低透明度，絕不遮擋骨架與目標圈）
+        if (state.mode === 'adventure') {
+          renderAmbientTheme(ctx, dt, w, h, STAGES[state.stageIndex].id);
+        }
+
+        // 繪製手部與膝部發光關節點
+        if (playerJoints[0]) {
+          drawJointDot(ctx, playerJoints[0].leftHand, '#00E5FF', 'leftHand');
+          drawJointDot(ctx, playerJoints[0].rightHand, '#FFB300', 'rightHand');
+          if (state.postureMode === 'hand_knee') {
+            drawJointDot(ctx, playerJoints[0].leftKnee, '#FF4DFF', 'leftKnee');
+            drawJointDot(ctx, playerJoints[0].rightKnee, '#FF4DFF', 'rightKnee');
+          }
+        }
+
+        // 校準或正式遊戲邏輯
+        if (state.calibrating) {
+          drawCalibrationGuide(ctx, w, h, dt);
+        } else if (state.mode === 'adventure') {
+          updateAdventureLogic(ctx, dt, w, h, playerJoints[0] || {}, timestamp);
+        } else {
+          updateVersusLogic(ctx, dt, w, h, playerJoints);
+        }
+
+        renderEffects(ctx, dt);
+        ctx.restore();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+
+    function drawCalibrationGuide(ctx, w, h, dt) {
+      ctx.save();
+      ctx.strokeStyle = '#00E5FF'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]);
+      ctx.shadowColor = '#00E5FF'; ctx.shadowBlur = 12;
+      const cx = w * 0.5;
+      ctx.beginPath(); ctx.arc(cx, h * 0.22, h * 0.08, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(cx - w * 0.14, h * 0.32, w * 0.28, h * 0.42, 24); ctx.stroke();
+      ctx.restore();
+
+      if (state.detectedPoses.length > 0) {
+        const lms = state.detectedPoses[0];
+        if (lms[11] && lms[12]) {
+          const sw = Math.abs(lms[11].x - lms[12].x);
+          state.shoulderWidth = sw;
+          state.shoulderCenter = { x: 1 - (lms[11].x + lms[12].x) / 2, y: (lms[11].y + lms[12].y) / 2 };
+          if (lms[23] && lms[24]) state.hipY = (lms[23].y + lms[24].y) / 2;
+
+          const hint = document.getElementById('calibHintText');
+          if (sw > 0.32) { hint.textContent = '📏 離鏡頭太近囉！請往後退一步。'; state.calibHoldTime = Math.max(0, state.calibHoldTime - dt); }
+          else if (sw < 0.10) { hint.textContent = '📏 離鏡頭有點遠喔！請往前走半步。'; state.calibHoldTime = Math.max(0, state.calibHoldTime - dt); }
+          else { hint.textContent = '✨ 站位剛剛好！保持不動 1.5 秒自動鎖定...'; state.calibHoldTime += dt; }
+          document.getElementById('calibProgressBar').style.width = Math.min(100, (state.calibHoldTime / 1.5) * 100) + '%';
+          if (state.calibHoldTime >= 1.5) applyCalibrationNow();
+        }
+      }
+    }
+
+    function isPartInCircle(pt, tx, ty, tr) {
+      if (!pt) return false;
+      const dx = pt.x - tx, dy = pt.y - ty;
+      return (dx * dx + dy * dy) <= (tr * tr);
+    }
+
+    function updateAdventureLogic(ctx, dt, w, h, joints, now) {
+      const minDim = Math.min(w, h);
+      const targets = getAdventureTargets();
+      const st = STAGES[state.stageIndex];
+      const mv = MOVE_LIBRARY[state.currentMoveId] || MOVE_LIBRARY.DIAGONAL;
+
+      if (state.restTimer > 0) {
+        state.restTimer -= dt;
+        ctx.fillStyle = 'rgba(0,0,0,0.68)';
+        ctx.fillRect(0, h - 60, w, 60);
+        ctx.fillStyle = '#00FF88';
+        ctx.font = '900 22px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🌿 慢慢回正姿勢，準備下一個新方位...', w / 2, h - 22);
+        return;
+      }
+
+      // 判定每個目標圈是否被正確部位碰觸，並繪製柔和引導虛線箭頭
+      const hits = targets.map(t => {
+        const tx = t.x * w, ty = t.y * h, tr = t.r * minDim;
+        let hit = false;
+        let guidePt = null;
+
+        if (t.part === 'leftHand') {
+          guidePt = joints.leftHand;
+          hit = isPartInCircle(joints.leftHand, tx, ty, tr);
+        } else if (t.part === 'rightHand') {
+          guidePt = joints.rightHand;
+          hit = isPartInCircle(joints.rightHand, tx, ty, tr);
+        } else if (t.part === 'leftKnee') {
+          guidePt = joints.leftKnee;
+          hit = isPartInCircle(joints.leftKnee, tx, ty, tr);
+        } else if (t.part === 'rightKnee') {
+          guidePt = joints.rightKnee;
+          hit = isPartInCircle(joints.rightKnee, tx, ty, tr);
+        } else {
+          // anyHand：任一手皆可
+          const inL = isPartInCircle(joints.leftHand, tx, ty, tr);
+          const inR = isPartInCircle(joints.rightHand, tx, ty, tr);
+          hit = inL || inR;
+          guidePt = joints.leftHand || joints.rightHand;
+        }
+
+        if (!hit && guidePt) drawGuideArrow(ctx, guidePt, tx, ty, t.color);
+        return hit;
+      });
+
+      const allIn = hits.every(Boolean);
+
+      if (allIn) {
+        if (!state.wasAllInTarget) {
+          state.wasAllInTarget = true;
+          playEnterDing();
+          targets.forEach(t => spawnRipple(t.x * w, t.y * h, '#00FF88'));
+          showToast('✅ 穩住 ✓ 維持住喔！');
+        }
+        state.chargeProgress += dt / state.holdSeconds;
+        targets.forEach(t => drawFlowingBeam(ctx, t.x * w, t.y * h, w / 2, 16, st.color, st.id));
+        if (now - state.lastChordTime > 420) {
+          state.lastChordTime = now;
+          playChargeTick(state.chargeProgress);
+        }
+
+        if (state.chargeProgress >= 1) {
+          state.chargeProgress = 0;
+          state.wasAllInTarget = false;
+          state.stageReps++;
+          state.sessionReps++;
+          state.sessionHoldSeconds += state.holdSeconds;
+          state.moveCounts[state.currentMoveId] = (state.moveCounts[state.currentMoveId] || 0) + 1;
+          state.combo++;
+          if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+          state.restTimer = 1.6;
+
+          playAttackBoom(st.id);
+          targets.forEach(t => {
+            spawnEnergyBall(t.x * w, t.y * h, w / 2, 24, st.color);
+            spawnExplosion(t.x * w, t.y * h, 24, st.id);
+          });
+          spawnExplosion(w / 2, 36, 48, st.id);
+          spawnFloatingText(w / 2, h * 0.34, st.voicePraise, st.secondaryColor || '#FACC15', 34);
+          spawnFloatingText(w / 2 + 80, h * 0.22, '-100', '#00FF88', 28);
+          speakText(st.voicePraise);
+
+          const avatar = document.getElementById('monsterAvatar');
+          avatar.classList.remove('animate-hit'); void avatar.offsetWidth; avatar.classList.add('animate-hit');
+          updateAdventureHUD();
+
+          if (state.stageReps >= st.targetReps) {
+            setTimeout(() => triggerStageClear(), 750);
+          } else {
+            // 緩衝後自動切換下一個不同方位動作
+            setTimeout(() => { if (state.screen === 'game') pickNextMove(true); }, 1350);
+          }
+        }
+      } else {
+        state.wasAllInTarget = false;
+        state.chargeProgress = Math.max(0, state.chargeProgress - dt * 0.35);
+      }
+
+      targets.forEach((t, i) => {
+        drawTargetCircle(ctx, t.x * w, t.y * h, t.r * minDim, t.color, hits[i], allIn ? state.chargeProgress : 0, t.label, st.id);
+      });
+    }
+
+    function updateVersusLogic(ctx, dt, w, h, playerJoints) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 4; ctx.setLineDash([12, 10]);
+      ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+      ctx.restore();
+
+      const minDim = Math.min(w, h);
+      const r = (state.largeTarget ? 0.115 : 0.085) * minDim;
+      const allHands = [];
+      playerJoints.forEach(j => { if (j.leftHand) allHands.push(j.leftHand); if (j.rightHand) allHands.push(j.rightHand); });
+      const leftHands = allHands.filter(p => p.x < w / 2);
+      const rightHands = allHands.filter(p => p.x >= w / 2);
+
+      // 1P 藍隊
+      if (state.p1Rest > 0) state.p1Rest -= dt;
+      else {
+        const tx = state.p1TargetPos.x * w, ty = state.p1TargetPos.y * h;
+        const hit1 = leftHands.some(p => isPartInCircle(p, tx, ty, r));
+        if (hit1) {
+          if (!state.p1WasIn) { state.p1WasIn = true; playEnterDing(); spawnRipple(tx, ty, '#3B82F6'); }
+          state.p1Charge += dt / state.holdSeconds;
+          if (state.p1Charge >= 1) {
+            state.p1Charge = 0; state.p1WasIn = false; state.p1Score++; state.sessionReps++;
+            state.sessionHoldSeconds += state.holdSeconds; state.p1Rest = 1.1; randomizeVersusTarget(1);
+            playAttackBoom(); spawnExplosion(tx, ty, 36); spawnFloatingText(w * 0.25, h * 0.3, '藍隊 +1！', '#60A5FA', 34);
+            document.getElementById('p1Score').textContent = state.p1Score;
+            if (state.p1Score >= state.versusWinScore) { finishGame('🏆 藍隊獲勝！雙人友誼賽圓滿完成！', '兩位夥伴的動態協調都非常精彩！'); return; }
+          }
+        } else { state.p1WasIn = false; state.p1Charge = Math.max(0, state.p1Charge - dt * 0.35); }
+        drawTargetCircle(ctx, tx, ty, r, '#3B82F6', hit1, state.p1Charge, '藍隊碰觸');
+      }
+
+      // 2P 橘隊
+      if (state.p2Rest > 0) state.p2Rest -= dt;
+      else {
+        const tx = state.p2TargetPos.x * w, ty = state.p2TargetPos.y * h;
+        const hit2 = rightHands.some(p => isPartInCircle(p, tx, ty, r));
+        if (hit2) {
+          if (!state.p2WasIn) { state.p2WasIn = true; playEnterDing(); spawnRipple(tx, ty, '#F97316'); }
+          state.p2Charge += dt / state.holdSeconds;
+          if (state.p2Charge >= 1) {
+            state.p2Charge = 0; state.p2WasIn = false; state.p2Score++; state.sessionReps++;
+            state.sessionHoldSeconds += state.holdSeconds; state.p2Rest = 1.1; randomizeVersusTarget(2);
+            playAttackBoom(); spawnExplosion(tx, ty, 36); spawnFloatingText(w * 0.75, h * 0.3, '橘隊 +1！', '#FB923C', 34);
+            document.getElementById('p2Score').textContent = state.p2Score;
+            if (state.p2Score >= state.versusWinScore) { finishGame('🏆 橘隊獲勝！雙人友誼賽圓滿完成！', '兩位夥伴的動態協調都非常精彩！'); return; }
+          }
+        } else { state.p2WasIn = false; state.p2Charge = Math.max(0, state.p2Charge - dt * 0.35); }
+        drawTargetCircle(ctx, tx, ty, r, '#F97316', hit2, state.p2Charge, '橘隊碰觸');
+      }
+    }
+
+    function renderEffects(ctx, dt) {
+      for (let i = state.ripples.length - 1; i >= 0; i--) {
+        const rp = state.ripples[i]; rp.r += dt * 180; rp.life -= dt * 1.4;
+        if (rp.life <= 0) { state.ripples.splice(i, 1); continue; }
+        ctx.save(); ctx.globalAlpha = rp.life; ctx.strokeStyle = rp.color; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+      for (let i = state.energyBalls.length - 1; i >= 0; i--) {
+        const eb = state.energyBalls[i]; eb.t += dt * 2.8;
+        if (eb.t >= 1) { state.energyBalls.splice(i, 1); continue; }
+        const x = eb.startX + (eb.toX - eb.startX) * eb.t, y = eb.startY + (eb.toY - eb.startY) * eb.t;
+        ctx.save(); ctx.fillStyle = eb.color; ctx.shadowColor = '#FFFFFF'; ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.arc(x, y, 16 * (1 - eb.t * 0.3), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 110 * dt; p.life -= dt * p.decay;
+        if (p.life <= 0) { state.particles.splice(i, 1); continue; }
+        ctx.save(); ctx.globalAlpha = p.life; ctx.fillStyle = p.color; ctx.strokeStyle = p.color;
+        ctx.translate(p.x, p.y); ctx.rotate(p.rot + p.life * 4);
+        if (p.shape === 'leaf' || p.shape === 'petal') {
+          ctx.beginPath(); ctx.ellipse(0, 0, p.size * 1.2, p.size * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+        } else if (p.shape === 'bubble') {
+          ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, p.size * 0.9, 0, Math.PI * 2); ctx.stroke();
+        } else if (p.shape === 'star') {
+          ctx.beginPath();
+          for (let s = 0; s < 5; s++) {
+            const a = (s * Math.PI * 2) / 5 - Math.PI / 2;
+            const b = a + Math.PI / 5;
+            ctx.lineTo(Math.cos(a) * p.size, Math.sin(a) * p.size);
+            ctx.lineTo(Math.cos(b) * p.size * 0.45, Math.sin(b) * p.size * 0.45);
+          }
+          ctx.closePath(); ctx.fill();
+        } else if (p.shape === 'ribbon') {
+          ctx.fillRect(-p.size, -p.size * 0.4, p.size * 2, p.size * 0.8);
+        } else {
+          ctx.beginPath(); ctx.arc(0, 0, p.size * p.life, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i]; ft.y += ft.vy * dt; ft.life -= dt;
+        if (ft.life <= 0) { state.floatingTexts.splice(i, 1); continue; }
+        ctx.save(); ctx.globalAlpha = Math.min(1, ft.life);
+        ctx.font = `900 ${ft.size}px "Noto Sans TC", sans-serif`; ctx.textAlign = 'center';
+        ctx.fillStyle = ft.color; ctx.strokeStyle = '#000000'; ctx.lineWidth = 6;
+        ctx.strokeText(ft.text, ft.x, ft.y); ctx.fillText(ft.text, ft.x, ft.y); ctx.restore();
+      }
+    }
+
+    /* =========================================================================
+       13. 重置彈窗與事件綁定
+       ========================================================================= */
+    function showResetModal() { document.getElementById('resetModal').classList.remove('hidden'); }
+    function closeResetModal() { document.getElementById('resetModal').classList.add('hidden'); }
+    function confirmResetProgress() {
+      state.progress = { clearedStages: [], totalStars: 0, totalReps: 0, badges: [] };
+      saveProgress(state.progress); renderHomeMeta(); closeResetModal(); showToast('已重置所有冒險紀錄');
+    }
+
+    function bindHoldButton(id, key) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const on = (e) => { e.preventDefault(); initAudio(); state[key] = true; };
+      const off = (e) => { e.preventDefault(); state[key] = false; };
+      el.addEventListener('mousedown', on); el.addEventListener('mouseup', off); el.addEventListener('mouseleave', off);
+      el.addEventListener('touchstart', on, { passive: false }); el.addEventListener('touchend', off); el.addEventListener('touchcancel', off);
+    }
+
+    Object.assign(window, {
+      cyclePostureMode, openCalibration, applyCalibrationNow, closeCalibration,
+      toggleVoice, flipCamera, setHoldSeconds, cycleHoldSeconds,
+      toggleHandRule, toggleSingleHand, cycleReachLevel, toggleTargetSize,
+      startGame, returnHome, restartCurrentMode, dismissCameraOverlay,
+      goToNextStage, jumpToStage, showResetModal, closeResetModal, confirmResetProgress
+    });
+
+    window.addEventListener('load', () => {
+      bindHoldButton('btnSimHold', 'simHoldSingle');
+      bindHoldButton('btnSimP1', 'simHoldP1');
+      bindHoldButton('btnSimP2', 'simHoldP2');
+      renderHomeMeta();
+      resizeCanvas();
+      initPoseLandmarker();
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>

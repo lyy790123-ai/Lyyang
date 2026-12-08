@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>元氣遊樂場</title>
+<meta name="claude:search" content="元氣遊樂場是一個小遊戲入口頁，列出聲控與體感等好玩的小遊戲，點大按鈕即可在新分頁開始遊玩。版面採明亮橘色、大字大按鈕與高對比配色，卡片小巧排成格狀，可依玩法篩選並放大字體。類似遊戲目錄、遊樂場選單或活動入口頁。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE playful and warm, still calm and very readable
+   IDEA an amusement-park ride board: one ticket-sized card per ride
+   PICTURE the game list itself, each card led by its own drawn emblem
+   COLOUR pure white ground, tangerine header band, cobalt buttons, sunflower focus
+   TYPE Noto Sans TC 900 for names, 500 for text, everything large
+   LAYOUT title band across the top, cards in a wide grid below; one column on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1020);--ink:light-dark(#111418,#f5f7fb);--soft:light-dark(#3b4250,#c9d1e0);--band:light-dark(#ff7a1a,#2a1a4a);--bandink:light-dark(#1a1205,#ffffff);--card:light-dark(#ffffff,#121a33);--line:light-dark(#111418,#8fa2d8);--btn:light-dark(#1238a8,#ffd23f);--btnink:light-dark(#ffffff,#0b1020);--sun:#ffd23f;--tag:light-dark(#e8eefc,#1f2c5c);--warn:light-dark(#fff4c7,#3a3110);--warnink:light-dark(#4a3a00,#ffe9a3)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{font-size:20px}
+html.big{font-size:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 1rem/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--band);color:var(--bandink)}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px}
+h1{margin:0;font-weight:900;font-size:clamp(1.9rem,5vw,2.6rem);line-height:1.1;letter-spacing:-.01em;text-wrap:balance}
+.lead{margin:.5em 0 0;font-size:1.05rem;max-width:34em;font-weight:700}
+.tools{display:flex;gap:10px;flex-wrap:wrap}
+.tbtn{min-height:56px;padding:0 20px;border-radius:14px;border:3px solid currentColor;background:transparent;color:inherit;font:700 1rem/1 inherit;font-family:inherit;cursor:pointer}
+.tbtn[aria-pressed=true]{background:var(--bandink);color:var(--band)}
+button:focus-visible,a:focus-visible{outline:5px solid var(--sun);outline-offset:3px}
+.filters{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 24px}
+.chip{min-height:56px;padding:0 22px;border-radius:999px;border:3px solid var(--line);background:var(--card);color:var(--ink);font:700 1rem/1 inherit;font-family:inherit;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px;list-style:none;margin:0;padding:0}
+.card{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto;column-gap:16px;border:3px solid var(--line);border-radius:20px;background:var(--card);padding:16px;align-content:start}
+.art{grid-row:1;width:96px;height:96px;border-radius:18px;background:var(--c);display:block;overflow:hidden}
+.art svg{width:100%;height:100%;display:block}
+.body{grid-row:1}
+.card h2{margin:0;font-weight:900;font-size:1.3rem;line-height:1.25}
+.card p{margin:.3em 0 0;font-size:.92rem;color:var(--soft)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+.tags li{background:var(--tag);border-radius:8px;padding:2px 10px;font-weight:700;font-size:.8rem}
+.note{grid-column:1/-1;margin:12px 0 0 !important;background:var(--warn);color:var(--warnink) !important;border-radius:10px;padding:8px 12px;font-size:.8rem !important}
+.go{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;min-height:60px;border-radius:14px;background:var(--btn);color:var(--btnink);font-weight:900;font-size:1.15rem;text-decoration:none;box-shadow:0 5px 0 color-mix(in srgb,var(--btn) 55%,#000)}
+.go:hover{filter:brightness(1.08)}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 color-mix(in srgb,var(--btn) 55%,#000)}
+.go svg{width:1.2em;height:1.2em;flex:none}
+.soon{border-style:dashed;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:20px}
+.soon h2{font-size:1.15rem}
+.soon p{color:var(--soft)}
+.empty{font-size:1.1rem;padding:24px 0}
+footer{border-top:3px solid var(--line);color:var(--soft);font-size:.9rem}
+footer p{margin:0 0 .4em}
+@media(max-width:600px){html{font-size:18px}html.big{font-size:22px}.card{grid-template-columns:72px minmax(0,1fr)}.art{width:72px;height:72px}.tbtn{flex:1}}
+@media(prefers-reduced-motion:reduce){.go:active{transform:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>元氣遊樂場</h1>
+      <p class="lead">動動嘴巴、動動身體，挑一個遊戲按「開始玩」就出發！</p>
+    </div>
+    <div class="tools" role="group" aria-label="閱讀設定">
+      <button class="tbtn" id="sizeBtn" type="button" aria-pressed="false">字放大</button>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <div class="filters" id="filters" role="group" aria-label="依玩法篩選"></div>
+    <ul class="grid" id="list"></ul>
+  </div>
+</main>
+
+<footer class="band">
+  <div class="wrap">
+    <p>遊戲會在新分頁開啟，玩完關掉分頁就會回到這裡。</p>
+    <p>要用麥克風或鏡頭的遊戲，請在瀏覽器詢問時按「允許」。</p>
+  </div>
+</footer>
+
+<script>
+{
+/* ===== 新增遊戲：在下面的 GAMES 清單複製一段 { ... }, 修改內容即可 =====
+   title  遊戲名稱
+   url    遊戲資料夾（例如 "star/"）或完整網址
+   desc   一兩句介紹（短一點，卡片才不會太長）
+   train  玩法標籤（可多個，遊戲變多後會自動變成上方的篩選按鈕）
+   note   小提醒（沒有就刪掉這一行）
+   icon   圖示：wave（聲音）、body（全身）、hand（手部）、eye（眼睛）、brain（動腦）
+   color  圖示底色 */
+const GAMES = [
+  {
+    title: "大聲公集氣大作戰",
+    url: "sound/",
+    desc: "對著注音拉長聲音集氣，把對手轟飛！可單人闖關或兩人輪流對戰。",
+    train: ["用聲音玩", "可雙人"],
+    note: "需要麥克風，瀏覽器詢問時請按「允許」。",
+    icon: "wave",
+    color: "#1238a8"
+  },
+  {
+    title: "元氣怪獸大冒險",
+    url: "monster/",
+    desc: "站在鏡頭前伸手、抬膝碰目標，一路打倒森林到神殿的怪獸！可同螢幕雙人比拚。",
+    train: ["用身體玩", "可雙人"],
+    note: "需要鏡頭，請站遠一點讓全身入鏡。",
+    icon: "body",
+    color: "#e0457b"
+  },
+  {
+    title: "超級體感大冒險：星光王國",
+    url: "star/",
+    desc: "跳起來閃過水管和木桶、蹲下躲開蝙蝠，收集金幣衝向星光城堡！站著或坐著都能玩。",
+    train: ["用身體玩", "坐著也能玩"],
+    note: "沒有鏡頭也能玩：按空白鍵或畫面下方的大按鈕跳躍、蹲下。",
+    icon: "star",
+    color: "#7a3cff"
+  }
+];
+
+const ICONS = {
+  wave: '<g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="7"><path d="M18 42v16M32 30v40M46 20v60M60 32v36M74 24v52M86 40v20"/></g>',
+  body: '<circle cx="50" cy="20" r="9" fill="#fff"/><path d="M50 32v30M50 40L28 26M50 40l22-14M50 62l-14 22M50 62l16 6l-4 18" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="24" cy="23" r="6" fill="#ffd23f"/>',
+  hand: '<path d="M34 80V44a6 6 0 0 1 12 0v14V30a6 6 0 0 1 12 0v28V34a6 6 0 0 1 12 0v24V42a6 6 0 0 1 12 0v30c0 12-10 18-24 18s-24-6-24-10z" fill="#fff"/>',
+  eye: '<path d="M14 50q36-32 72 0q-36 32-72 0z" fill="#fff"/><circle cx="50" cy="50" r="13" fill="#ffd23f"/><circle cx="50" cy="50" r="6" fill="#111"/>',
+  star: '<path d="M50 12l11 24l26 3l-19 18l5 26l-23-13l-23 13l5-26l-19-18l26-3z" fill="#ffd23f"/>',
+  brain: '<circle cx="40" cy="50" r="24" fill="#fff"/><circle cx="60" cy="50" r="24" fill="#fff" opacity=".85"/><path d="M50 30v40" stroke="#ffd23f" stroke-width="5"/>'
+};
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^(https:\/\/|[a-z0-9-]+\/$)/i.test(u || "") ? u : "#";
+const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const listEl = document.getElementById("list");
+const filtersEl = document.getElementById("filters");
+let current = "全部";
+
+const card = g => `<li class="card" style="--c:${esc(g.color || "#1238a8")}">
+  <span class="art" aria-hidden="true"><svg viewBox="0 0 100 100">${ICONS[g.icon] || ICONS.wave}</svg></span>
+  <div class="body">
+    <h2>${esc(g.title)}</h2>
+    <p>${esc(g.desc)}</p>
+    <ul class="tags">${(g.train || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+  </div>
+  ${g.note ? `<p class="note">${esc(g.note)}</p>` : ""}
+  <a class="go" href="${esc(safeUrl(g.url))}" target="_blank" rel="noopener" aria-label="開始玩：${esc(g.title)}（在新分頁開啟）">開始玩 ${arrow}</a>
+</li>`;
+
+const soon = `<li class="card soon"><h2>新遊戲準備中</h2><p>更多好玩的遊戲很快就來！</p></li>`;
+
+function render() {
+  const shown = GAMES.filter(g => current === "全部" || (g.train || []).includes(current));
+  listEl.innerHTML = shown.length ? shown.map(card).join("") + (current === "全部" ? soon : "") : `<li class="empty">這個玩法還沒有遊戲。</li>`;
+  for (const b of filtersEl.querySelectorAll(".chip")) b.setAttribute("aria-pressed", String(b.dataset.t === current));
+}
+
+const types = [...new Set(GAMES.flatMap(g => g.train || []))];
+if (GAMES.length > 1 && types.length > 1) {
+  filtersEl.innerHTML = ["全部", ...types].map(t => `<button type="button" class="chip" data-t="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join("");
+  filtersEl.addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) { current = b.dataset.t; render(); } });
+} else {
+  filtersEl.remove();
+}
+
+const sizeBtn = document.getElementById("sizeBtn");
+const setBig = on => { document.documentElement.classList.toggle("big", on); sizeBtn.setAttribute("aria-pressed", String(on)); sizeBtn.textContent = on ? "字恢復" : "字放大"; };
+try { setBig(localStorage.getItem("rehab-big") === "1"); } catch (e) {}
+sizeBtn.addEventListener("click", () => { const on = !document.documentElement.classList.contains("big"); setBig(on); try { localStorage.setItem("rehab-big", on ? "1" : "0"); } catch (e) {} });
+
+render();
+}
+</script>
+</body>
+</html>

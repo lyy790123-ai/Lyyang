@@ -1,0 +1,2018 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>超級體感大冒險：星光王國</title>
+  <meta name="claude:search" content="超級體感大冒險：星光王國是一款橫向跑酷體感遊戲，玩家在鏡頭前跳躍閃過水管與木桶、蹲下躲開蝙蝠與飛彈，收集金幣衝向城堡。沒有鏡頭時可用空白鍵或下方大型觸控按鈕遊玩，有站姿與坐姿模式和三種難度。類似橫向卷軸跑酷或體感跳躍遊戲。">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <!-- MediaPipe Pose via jsDelivr CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      background-color: #070b14;
+      color: #f8fafc;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .game-frame {
+      box-shadow: 0 0 0 3px #334155, 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+    .arcade-btn {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+    }
+    .arcade-btn:active, .arcade-btn.pressed {
+      transform: translateY(3px) scale(0.97);
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+    #webcamVideo {
+      display: none;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.82); opacity: 0; }
+      70% { transform: scale(1.03); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    /* 進度圈動畫 */
+    .calib-ring-circle {
+      transition: stroke-dashoffset 0.1s linear;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 select-none">
+
+  <!-- 頂部狀態列：標題與醒目一鍵開關 -->
+  <header class="w-full bg-slate-900/95 border-b border-slate-800 px-3 sm:px-4 py-2.5 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <!-- 遊戲標題 -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 flex items-center justify-center shadow-lg border-2 border-amber-200 text-2xl">
+          ⭐
+        </div>
+        <div>
+          <h1 class="text-base sm:text-xl font-black tracking-wide text-white leading-tight">
+            超級體感大冒險：星光王國
+          </h1>
+          <p class="text-[11px] sm:text-xs text-amber-300 font-bold">
+            揮動身體・閃避機關・衝向星光城堡！
+          </p>
+        </div>
+      </div>
+
+      <!-- 醒目一鍵開關與快速按鈕 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 一鍵切換華麗特效 / 專注簡約模式 -->
+        <button id="btnToggleFxTop" class="arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 border-2 border-fuchsia-300 text-white font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5 cursor-pointer">
+          <span id="fxTopIcon">✨</span>
+          <span id="fxTopText">華麗特效：開</span>
+        </button>
+
+        <!-- 一鍵切換音樂音效 -->
+        <button id="btnToggleAudioTop" class="arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 border-2 border-sky-300 text-white font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5 cursor-pointer">
+          <span id="audioTopIcon">🔊</span>
+          <span id="audioTopText">音樂音效：開</span>
+        </button>
+
+        <button id="btnCalibrateTop" class="arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm shadow-lg cursor-pointer">
+          🎯 3秒校準
+        </button>
+
+        <button id="btnStartTop" class="arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg cursor-pointer">
+          ▶️ 開始冒險
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 無攝影機友善提示橫幅 -->
+  <div id="cameraFallbackBanner" class="hidden w-full bg-amber-950/90 border-b border-amber-500/60 px-4 py-2 text-center text-amber-200 text-xs sm:text-sm font-bold">
+    🎮 <span id="cameraFallbackMsg">未偵測到攝影機，已自動啟用「鍵盤（空白鍵 / ↑ 跳躍、↓ 蹲下）」與「下方大型觸控按鈕」暢玩模式！</span>
+  </div>
+
+  <!-- 主內容區：左側遊戲舞台 (8欄) + 右側體感監控與控制面板 (4欄) -->
+  <main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- 左側主遊戲區 -->
+    <section class="lg:col-span-8 flex flex-col gap-3">
+      <!-- 遊戲畫布容器 -->
+      <div class="relative w-full aspect-[2/1] bg-sky-500 rounded-2xl overflow-hidden game-frame">
+        <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+
+        <!-- 遊戲內頂部 HUD -->
+        <div class="absolute top-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
+          <!-- 總分、金幣、連擊 -->
+          <div class="flex items-center gap-2 bg-slate-950/80 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-white/20 text-xs sm:text-sm font-black">
+            <span class="text-sky-300">🏆 <span id="hudScore">0</span></span>
+            <span class="text-slate-500">|</span>
+            <span class="text-yellow-400">🪙 <span id="hudCoins">0</span></span>
+            <span class="text-slate-500">|</span>
+            <span class="text-fuchsia-400">🔥 <span id="hudCombo">0</span>x</span>
+          </div>
+
+          <!-- 終點城堡進度條 -->
+          <div class="flex-1 max-w-xs bg-slate-950/80 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-white/20 flex items-center gap-2">
+            <span class="text-xs font-bold text-white">🚩</span>
+            <div class="relative flex-1 h-3 bg-slate-700 rounded-full overflow-hidden">
+              <div id="hudProgressBar" class="h-full bg-gradient-to-r from-amber-400 via-fuchsia-400 to-emerald-400 rounded-full transition-all duration-100" style="width: 0%;"></div>
+            </div>
+            <span class="text-sm" title="星光城堡">🏰</span>
+          </div>
+
+          <!-- 難度標籤 -->
+          <div id="hudDiffBadge" class="hidden sm:block bg-slate-950/80 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-white/20 text-xs font-black text-amber-300">
+            輕鬆漫遊
+          </div>
+        </div>
+
+        <!-- 首頁 / 開局覆蓋層 -->
+        <div id="gameOverlay" class="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px] flex flex-col items-center justify-center p-3 sm:p-5 text-center z-10">
+          <div class="bg-slate-900/95 border-2 border-amber-400/70 rounded-3xl p-4 sm:p-6 max-w-lg w-full shadow-2xl animate-pop">
+            <div class="text-3xl sm:text-4xl mb-1">⭐🏃‍♂️🍄🏰</div>
+            <h2 class="text-xl sm:text-3xl font-black text-white mb-1.5">歡迎來到星光王國！</h2>
+            <p class="text-slate-300 text-xs sm:text-sm mb-4 leading-relaxed">
+              站在鏡頭前，跳躍閃過水管與滾木桶、蹲下躲開魔法蝙蝠與飛彈，收集閃亮金幣衝向終點城堡吧！
+            </p>
+
+            <!-- 首頁醒目開關區 -->
+            <div class="grid grid-cols-2 gap-2.5 mb-4">
+              <button id="btnToggleFxHome" class="arcade-btn py-2.5 px-3 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 border-2 border-fuchsia-300 text-white font-black text-xs sm:text-sm cursor-pointer">
+                ✨ 華麗特效：開
+              </button>
+              <button id="btnToggleAudioHome" class="arcade-btn py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 border-2 border-sky-300 text-white font-black text-xs sm:text-sm cursor-pointer">
+                🔊 音樂音效：開
+              </button>
+            </div>
+
+            <!-- 開始按鈕區 -->
+            <div class="flex flex-col sm:flex-row gap-2.5 justify-center">
+              <button id="btnOverlayCalibrate" class="arcade-btn flex-1 py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm sm:text-base shadow-lg cursor-pointer">
+                🎯 3秒姿勢校準並出發
+              </button>
+              <button id="btnOverlayStart" class="arcade-btn flex-1 py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-lg cursor-pointer">
+                ▶️ 立即開始冒險
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3秒自然姿勢基準線校準倒數覆蓋層（含進度圈） -->
+        <div id="calibrationOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center z-20">
+          <div class="text-amber-300 font-black text-lg sm:text-2xl mb-1">🎯 正在鎖定你的專屬基準線</div>
+          <p class="text-slate-200 text-xs sm:text-sm mb-4">請保持自然輕鬆的姿勢，目視前方 3 秒鐘...</p>
+          <div class="relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center">
+            <svg class="w-full h-full" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="#1e293b" stroke-width="10" />
+              <circle id="calibRing" class="calib-ring-circle" cx="60" cy="60" r="52" fill="none" stroke="#fbbf24" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="0" />
+            </svg>
+            <span id="calibrationCountdown" class="absolute text-5xl sm:text-6xl font-black text-white drop-shadow-[0_0_20px_rgba(251,191,36,0.9)]">3</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下方大型高對比觸控按鈕（無攝影機 / 平板觸控專用） -->
+      <div class="grid grid-cols-2 gap-3">
+        <button id="btnTouchJump" class="arcade-btn py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 border-2 border-emerald-200 text-slate-950 font-black text-lg sm:text-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer">
+          <span>⬆️</span> <span>跳躍 (空白鍵 / ↑)</span>
+        </button>
+        <button id="btnTouchCrouch" class="arcade-btn py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500 border-2 border-amber-200 text-slate-950 font-black text-lg sm:text-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer">
+          <span>⬇️</span> <span>按住蹲下 (↓)</span>
+        </button>
+      </div>
+
+      <!-- 難度分級選擇列 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4">
+        <div class="text-xs sm:text-sm font-bold text-slate-400 mb-2.5 flex flex-wrap items-center justify-between gap-1">
+          <span>🗺️ 冒險難度選擇</span>
+          <span id="diffDescText" class="text-emerald-400 font-bold">悠閒節奏・寬敞間距・輕鬆享受星光冒險</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <button data-diff="relaxed" class="diff-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-base border-2 bg-emerald-600 border-emerald-300 text-white cursor-pointer">
+            🌈 輕鬆漫遊
+          </button>
+          <button data-diff="classic" class="diff-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-base border-2 bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 cursor-pointer">
+            ⭐ 經典冒險
+          </button>
+          <button data-diff="turbo" class="diff-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-base border-2 bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 cursor-pointer">
+            ⚡ 極速挑戰
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側攝影機體感監控與控制面板 -->
+    <aside class="lg:col-span-4 flex flex-col gap-3">
+      <!-- 鏡像攝影機即時預覽視窗 -->
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-3 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-black text-sm sm:text-base text-white flex items-center gap-1.5">
+            📷 體感即時感應視窗
+          </span>
+          <span id="poseStatusBadge" class="px-2.5 py-1 rounded-lg text-xs sm:text-sm font-black bg-slate-800 text-slate-300 border border-slate-600">
+            啟動鏡頭中...
+          </span>
+        </div>
+
+        <div class="relative w-full aspect-[4/3] bg-slate-950 rounded-xl overflow-hidden border-2 border-slate-700">
+          <video id="webcamVideo" playsinline autoplay muted></video>
+          <canvas id="poseCanvas" class="w-full h-full block"></canvas>
+
+          <div class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between bg-slate-950/80 px-2 py-1 rounded-lg text-[11px] font-bold pointer-events-none">
+            <span class="text-emerald-400">━ 跳躍線</span>
+            <span class="text-white">┅ 基準線</span>
+            <span class="text-amber-400">━ 蹲下線</span>
+          </div>
+        </div>
+
+        <button id="btnRetryCamera" class="hidden mt-2 w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm cursor-pointer">
+          🔄 重新連接攝影機
+        </button>
+      </div>
+
+      <!-- 遊玩模式與靈敏度微調 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3.5">
+        <div>
+          <label class="block text-sm font-bold text-slate-300 mb-2">🕹️ 體感操作模式</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnModeStanding" class="mode-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm border-2 bg-sky-600 border-sky-300 text-white cursor-pointer">
+              站姿動起來<br><span class="text-[10px] font-bold opacity-90">（全身模式）</span>
+            </button>
+            <button id="btnModeSeated" class="mode-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm border-2 bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 cursor-pointer">
+              坐姿輕鬆玩<br><span class="text-[10px] font-bold opacity-90">（微動模式）</span>
+            </button>
+          </div>
+          <p id="modeDescText" class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+            暢快跳躍與深蹲閃避，享受滿分全身動感體驗！
+          </p>
+        </div>
+
+        <!-- 跳躍靈敏度滑桿 -->
+        <div>
+          <div class="flex justify-between text-xs sm:text-sm font-bold mb-1">
+            <span class="text-emerald-400">⬆️ 跳躍觸發門檻（越小越靈敏）</span>
+            <span id="jumpThreshVal" class="text-white">8%</span>
+          </div>
+          <input id="sliderJumpThresh" type="range" min="2" max="20" step="1" value="8" class="w-full h-2.5 bg-slate-700 rounded-lg cursor-pointer" />
+        </div>
+
+        <!-- 蹲下靈敏度滑桿 -->
+        <div>
+          <div class="flex justify-between text-xs sm:text-sm font-bold mb-1">
+            <span class="text-amber-400">⬇️ 蹲下觸發門檻（越小越靈敏）</span>
+            <span id="crouchThreshVal" class="text-white">10%</span>
+          </div>
+          <input id="sliderCrouchThresh" type="range" min="2" max="22" step="1" value="10" class="w-full h-2.5 bg-slate-700 rounded-lg cursor-pointer" />
+        </div>
+
+        <!-- 即時冒險數據小卡 -->
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+          <div class="bg-slate-950 rounded-xl p-2.5 text-center border border-slate-800">
+            <div class="text-xs text-slate-400 font-bold">精彩跳躍</div>
+            <div id="liveJumpCount" class="text-2xl font-black text-emerald-400">0</div>
+          </div>
+          <div class="bg-slate-950 rounded-xl p-2.5 text-center border border-slate-800">
+            <div class="text-xs text-slate-400 font-bold">靈活閃避</div>
+            <div id="liveDodgeCount" class="text-2xl font-black text-amber-400">0</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 通關榮耀結算 Modal -->
+  <div id="reportModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl max-w-lg w-full p-5 sm:p-7 shadow-2xl animate-pop text-center">
+      <!-- 3顆星評等 -->
+      <div id="repStars" class="text-4xl sm:text-5xl mb-1 tracking-widest drop-shadow-[0_0_15px_rgba(250,204,21,0.7)]">
+        ⭐⭐⭐
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-black text-amber-400 mb-1">通關榮耀結算！</h2>
+      <div id="repTitleBadge" class="inline-block px-4 py-1 rounded-full bg-gradient-to-r from-fuchsia-600 to-amber-500 text-white font-black text-sm sm:text-base mb-4 shadow-lg">
+        🏆 星光閃耀大冒險家
+      </div>
+
+      <!-- 總分大卡 -->
+      <div class="bg-slate-950 border-2 border-sky-500/50 rounded-2xl p-3 mb-3">
+        <div class="text-xs text-sky-300 font-bold">冒險總分</div>
+        <div id="repScore" class="text-4xl font-black text-white">0</div>
+      </div>
+
+      <!-- 4項詳細數據 -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[11px] text-slate-400 font-bold">獲得金幣</div>
+          <div id="repCoins" class="text-xl font-black text-yellow-400 mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[11px] text-slate-400 font-bold">最高 COMBO</div>
+          <div id="repMaxCombo" class="text-xl font-black text-fuchsia-400 mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[11px] text-slate-400 font-bold">精彩跳躍</div>
+          <div id="repJumps" class="text-xl font-black text-emerald-400 mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-[11px] text-slate-400 font-bold">靈活閃避</div>
+          <div id="repDodges" class="text-xl font-black text-amber-400 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <!-- 結算按鈕 -->
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button id="btnReportRecalibrate" class="arcade-btn flex-1 py-3.5 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base cursor-pointer">
+          🎯 重新校準姿勢
+        </button>
+        <button id="btnReportReplay" class="arcade-btn flex-1 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base cursor-pointer">
+          🔄 再玩一局！
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. Web Audio API 復古電玩音樂與豐富音效合成引擎
+     * =========================================================================
+     */
+    class ArcadeAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.bgmTimer = null;
+        this.bgmStep = 0;
+        // 輕快熱血的星光王國復古旋律 (Hz)
+        this.melody = [
+          523.25, 659.25, 783.99, 1046.5, 783.99, 659.25, 587.33, 659.25,
+          523.25, 0, 783.99, 880.00, 783.99, 659.25, 587.33, 0,
+          440.00, 523.25, 659.25, 880.00, 783.99, 659.25, 523.25, 587.33,
+          659.25, 783.99, 1046.5, 0, 783.99, 0, 523.25, 0
+        ];
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      setEnabled(val) {
+        this.enabled = val;
+        if (!this.enabled) {
+          this.stopBgm();
+        } else if (state.phase === 'playing') {
+          this.startBgm();
+        }
+      }
+
+      startBgm() {
+        if (!this.enabled) return;
+        this.init();
+        if (this.bgmTimer) return;
+        this.bgmStep = 0;
+        this.bgmTimer = setInterval(() => {
+          if (!this.enabled || state.phase !== 'playing' || !this.ctx) return;
+          const freq = this.melody[this.bgmStep % this.melody.length];
+          this.bgmStep++;
+          if (freq > 0) {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.045, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.17);
+          }
+        }, 185);
+      }
+
+      stopBgm() {
+        if (this.bgmTimer) {
+          clearInterval(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+      }
+
+      playJump() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(680, now + 0.15);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+
+      playCrouch() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(150, now + 0.09);
+        gain.gain.setValueAtTime(0.13, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.11);
+      }
+
+      playCoin() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(987.77, now);
+        osc.frequency.setValueAtTime(1318.51, now + 0.065);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+
+      playComboArpeggio(combo) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const base = 523.25 * Math.min(1.6, 1 + combo * 0.05);
+        const notes = [base, base * 1.25, base * 1.5];
+        const now = this.ctx.currentTime;
+        notes.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + idx * 0.045);
+          gain.gain.setValueAtTime(0.08, now + idx * 0.045);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.12);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.045);
+          osc.stop(now + idx * 0.045 + 0.13);
+        });
+      }
+
+      playBonk() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+      }
+
+      playBeep(freq = 523.25) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      }
+
+      playVictory() {
+        this.stopBgm();
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const notes = [
+          { f: 523.25, t: 0.0, d: 0.11 },
+          { f: 659.25, t: 0.12, d: 0.11 },
+          { f: 783.99, t: 0.24, d: 0.11 },
+          { f: 1046.5, t: 0.36, d: 0.24 },
+          { f: 783.99, t: 0.62, d: 0.11 },
+          { f: 1046.5, t: 0.75, d: 0.45 }
+        ];
+        const now = this.ctx.currentTime;
+        notes.forEach(n => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(n.f, now + n.t);
+          gain.gain.setValueAtTime(0.1, now + n.t);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + n.t);
+          osc.stop(now + n.t + n.d + 0.02);
+        });
+      }
+    }
+
+    const audio = new ArcadeAudioEngine();
+
+    /**
+     * =========================================================================
+     * 2. 全域遊戲狀態、特效開關與難度設定
+     * =========================================================================
+     */
+    const gameCanvas = document.getElementById('gameCanvas');
+    const ctx = gameCanvas.getContext('2d');
+    const poseCanvas = document.getElementById('poseCanvas');
+    const poseCtx = poseCanvas.getContext('2d');
+    const webcamVideo = document.getElementById('webcamVideo');
+
+    const GAME_W = 960;
+    const GAME_H = 480;
+    const GROUND_Y = 396;
+
+    const DIFFICULTIES = {
+      relaxed: {
+        name: '輕鬆漫遊',
+        desc: '悠閒節奏・寬敞間距・輕鬆享受星光冒險',
+        speed: 4.5,
+        minGap: 470,
+        maxGap: 600,
+        goalDistance: 5600
+      },
+      classic: {
+        name: '經典冒險',
+        desc: '標準節奏・連擊加分・暢快奔跑與閃避',
+        speed: 6.2,
+        minGap: 360,
+        maxGap: 470,
+        goalDistance: 7200
+      },
+      turbo: {
+        name: '極速挑戰',
+        desc: '高速衝刺・密集機關・考驗極限反應力！',
+        speed: 8.0,
+        minGap: 280,
+        maxGap: 380,
+        goalDistance: 9000
+      }
+    };
+
+    const state = {
+      phase: 'idle', // 'idle' | 'calibrating' | 'playing' | 'victory'
+      difficulty: 'relaxed',
+      fxEnabled: true, // 華麗特效開關 (預設開啟)
+      distance: 0,
+      speed: 4.5,
+      slowdownTimer: 0,
+      shakeTimer: 0,
+      score: 0,
+      coins: 0,
+      combo: 0,
+      maxCombo: 0,
+      jumpCount: 0,
+      dodgeCount: 0,
+      hitCount: 0,
+      worldOffset: 0,
+      frameCount: 0,
+      flagProgress: 0,
+      particles: [],
+      trails: [],
+      floatingTexts: [],
+      obstacles: [],
+      coinItems: [],
+      bgStars: Array.from({ length: 28 }, () => ({
+        x: Math.random() * GAME_W,
+        y: 25 + Math.random() * 190,
+        r: 1.5 + Math.random() * 2.5,
+        phase: Math.random() * Math.PI * 2
+      })),
+      nextSpawnX: 760
+    };
+
+    const player = {
+      x: 155,
+      y: GROUND_Y - 76,
+      w: 48,
+      h: 76,
+      standH: 76,
+      crouchH: 38,
+      vy: 0,
+      gravity: 0.74,
+      jumpForce: -17.0,
+      isGrounded: true,
+      isCrouching: false,
+      invulnTimer: 0,
+      runAnim: 0,
+      scaleX: 1,
+      scaleY: 1
+    };
+
+    const poseState = {
+      cameraReady: false,
+      poseReady: false,
+      mode: 'standing',
+      baselineY: 0.45,
+      jumpThreshold: 0.08,
+      crouchThreshold: 0.10,
+      smoothedX: 0.5,
+      smoothedY: 0.45,
+      hasDetection: false,
+      emaAlpha: 0.44,
+      isCalibrating: false,
+      calibSamples: [],
+      prevJumpTriggered: false,
+      camCrouchHeld: false,
+      keyCrouchHeld: false,
+      touchCrouchHeld: false
+    };
+
+    /**
+     * =========================================================================
+     * 3. 特效粒子生成器 (華麗模式開啟時運作，關閉時立即清空)
+     * =========================================================================
+     */
+    function spawnDust(x, y, count = 4) {
+      if (!state.fxEnabled) return;
+      for (let i = 0; i < count; i++) {
+        state.particles.push({
+          type: 'dust',
+          x: x + (Math.random() - 0.5) * 16,
+          y: y - Math.random() * 6,
+          vx: -1.5 - Math.random() * 2,
+          vy: -0.6 - Math.random() * 1.6,
+          size: 4 + Math.random() * 5,
+          color: 'rgba(255, 255, 255, 0.85)',
+          life: 20 + Math.random() * 12,
+          maxLife: 32
+        });
+      }
+    }
+
+    function spawnStarburst(x, y, color = '#fde047', count = 10) {
+      if (!state.fxEnabled) return;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+        const spd = 2.2 + Math.random() * 3.5;
+        state.particles.push({
+          type: 'star',
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          size: 4 + Math.random() * 4,
+          color,
+          life: 28 + Math.random() * 14,
+          maxLife: 42
+        });
+      }
+    }
+
+    function spawnPerfectRing(x, y, color = '#34d399') {
+      if (!state.fxEnabled) return;
+      state.particles.push({
+        type: 'ring',
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: 16,
+        color,
+        life: 24,
+        maxLife: 24
+      });
+    }
+
+    function spawnFireworkBurst(x, y) {
+      if (!state.fxEnabled) return;
+      const colors = ['#f43f5e', '#fbbf24', '#34d399', '#38bdf8', '#e879f9'];
+      for (let i = 0; i < 32; i++) {
+        const angle = (Math.PI * 2 * i) / 32;
+        const spd = 2.2 + Math.random() * 4.5;
+        state.particles.push({
+          type: 'confetti',
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          size: 5 + Math.random() * 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 65 + Math.random() * 25,
+          maxLife: 90
+        });
+      }
+    }
+
+    function addFloatingText(text, x, y, color = '#ffffff', size = 24) {
+      state.floatingTexts.push({
+        text,
+        x,
+        y,
+        color,
+        size,
+        life: 58,
+        maxLife: 58
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 4. 動作觸發與 Squash & Stretch 彈性動畫
+     * =========================================================================
+     */
+    function triggerJump() {
+      if (state.phase !== 'playing') return;
+      if (player.isGrounded && !player.isCrouching) {
+        player.vy = player.jumpForce;
+        player.isGrounded = false;
+        player.scaleX = 0.78;
+        player.scaleY = 1.28;
+        state.jumpCount++;
+        document.getElementById('liveJumpCount').textContent = state.jumpCount;
+        audio.playJump();
+        spawnDust(player.x + player.w / 2, GROUND_Y, 7);
+      }
+    }
+
+    function updateCrouchState() {
+      const shouldCrouch = poseState.camCrouchHeld || poseState.keyCrouchHeld || poseState.touchCrouchHeld;
+      if (shouldCrouch && !player.isCrouching) {
+        player.isCrouching = true;
+        player.h = player.crouchH;
+        player.scaleX = 1.22;
+        player.scaleY = 0.82;
+        if (player.isGrounded) {
+          player.y = GROUND_Y - player.h;
+          spawnDust(player.x + 12, GROUND_Y, 5);
+        }
+        if (state.phase === 'playing') {
+          audio.playCrouch();
+        }
+      } else if (!shouldCrouch && player.isCrouching) {
+        player.isCrouching = false;
+        player.h = player.standH;
+        player.scaleX = 0.9;
+        player.scaleY = 1.12;
+        if (player.isGrounded) {
+          player.y = GROUND_Y - player.h;
+        }
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 5. MediaPipe Pose 即時偵測與 3 秒進度圈校準
+     * =========================================================================
+     */
+    let mpPose = null;
+    let isProcessingFrame = false;
+
+    function updatePoseBadge(text, classes) {
+      const badge = document.getElementById('poseStatusBadge');
+      badge.textContent = text;
+      badge.className = `px-2.5 py-1 rounded-lg text-xs sm:text-sm font-black border ${classes}`;
+    }
+
+    function showCameraFallback(msg) {
+      document.getElementById('cameraFallbackMsg').textContent = msg;
+      document.getElementById('cameraFallbackBanner').classList.remove('hidden');
+      document.getElementById('btnRetryCamera').classList.remove('hidden');
+      updatePoseBadge('鍵盤 / 觸控模式', 'bg-amber-900/80 text-amber-200 border-amber-500');
+    }
+
+    async function initCameraAndPose() {
+      document.getElementById('cameraFallbackBanner').classList.add('hidden');
+      document.getElementById('btnRetryCamera').classList.add('hidden');
+      updatePoseBadge('開啟鏡頭中...', 'bg-slate-800 text-sky-300 border-sky-500/50');
+
+      if (typeof Pose === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCameraFallback('未偵測到攝影機或瀏覽器不支援，已自動啟用「鍵盤」與「下方觸控按鈕」暢玩模式！');
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+          audio: false
+        });
+        webcamVideo.srcObject = stream;
+        await webcamVideo.play();
+        poseState.cameraReady = true;
+
+        mpPose = new Pose({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+        });
+        mpPose.setOptions({
+          modelComplexity: 0,
+          smoothLandmarks: false,
+          enableSegmentation: false,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+        mpPose.onResults(onPoseResults);
+        poseState.poseReady = true;
+        updatePoseBadge('待機', 'bg-slate-800 text-emerald-300 border-emerald-500/60');
+        processVideoLoop();
+      } catch (err) {
+        console.warn('Camera init fallback:', err);
+        showCameraFallback('無法開啟攝影機（請檢查權限），您仍可使用鍵盤或下方大型觸控按鈕暢玩！');
+      }
+    }
+
+    async function processVideoLoop() {
+      if (!poseState.cameraReady || !mpPose) return;
+      if (webcamVideo.readyState >= 2 && !isProcessingFrame) {
+        isProcessingFrame = true;
+        try {
+          await mpPose.send({ image: webcamVideo });
+        } catch (e) {}
+        isProcessingFrame = false;
+      }
+      requestAnimationFrame(processVideoLoop);
+    }
+
+    function onPoseResults(results) {
+      if (poseCanvas.width !== 320 || poseCanvas.height !== 240) {
+        poseCanvas.width = 320;
+        poseCanvas.height = 240;
+      }
+      const pw = poseCanvas.width;
+      const ph = poseCanvas.height;
+
+      // 繪製鏡像畫面
+      poseCtx.save();
+      poseCtx.translate(pw, 0);
+      poseCtx.scale(-1, 1);
+      poseCtx.drawImage(results.image, 0, 0, pw, ph);
+      poseCtx.restore();
+
+      if (results.poseLandmarks && results.poseLandmarks.length > 12) {
+        const nose = results.poseLandmarks[0];
+        const lSh = results.poseLandmarks[11];
+        const rSh = results.poseLandmarks[12];
+        const rawX = nose.x * 0.5 + ((lSh.x + rSh.x) / 2) * 0.5;
+        const rawY = nose.y * 0.5 + ((lSh.y + rSh.y) / 2) * 0.5;
+
+        if (!poseState.hasDetection) {
+          poseState.smoothedX = rawX;
+          poseState.smoothedY = rawY;
+          poseState.hasDetection = true;
+        } else {
+          const a = poseState.emaAlpha;
+          poseState.smoothedX = a * rawX + (1 - a) * poseState.smoothedX;
+          poseState.smoothedY = a * rawY + (1 - a) * poseState.smoothedY;
+        }
+
+        if (poseState.isCalibrating) {
+          poseState.calibSamples.push(poseState.smoothedY);
+        }
+
+        const baseY = poseState.baselineY;
+        const jumpLineY = Math.max(0.05, baseY - poseState.jumpThreshold);
+        const crouchLineY = Math.min(0.95, baseY + poseState.crouchThreshold);
+
+        if (!poseState.isCalibrating) {
+          if (poseState.smoothedY < jumpLineY) {
+            if (!poseState.prevJumpTriggered) {
+              triggerJump();
+              poseState.prevJumpTriggered = true;
+            }
+            poseState.camCrouchHeld = false;
+            updatePoseBadge('⬆️ 跳躍！', 'bg-emerald-400 text-slate-950 border-emerald-200');
+          } else if (poseState.smoothedY > crouchLineY) {
+            poseState.prevJumpTriggered = false;
+            poseState.camCrouchHeld = true;
+            updatePoseBadge('⬇️ 蹲下！', 'bg-amber-400 text-slate-950 border-amber-200');
+          } else {
+            poseState.prevJumpTriggered = false;
+            poseState.camCrouchHeld = false;
+            updatePoseBadge('待機', 'bg-slate-800 text-emerald-300 border-emerald-500/60');
+          }
+          updateCrouchState();
+        }
+      } else {
+        poseState.hasDetection = false;
+        poseState.camCrouchHeld = false;
+        updateCrouchState();
+        if (!poseState.isCalibrating) {
+          updatePoseBadge('請站入鏡頭', 'bg-rose-900/80 text-rose-200 border-rose-500');
+        }
+      }
+
+      // 繪製三條觸發線
+      const basePx = poseState.baselineY * ph;
+      const jumpPx = Math.max(10, (poseState.baselineY - poseState.jumpThreshold) * ph);
+      const crouchPx = Math.min(ph - 10, (poseState.baselineY + poseState.crouchThreshold) * ph);
+
+      poseCtx.strokeStyle = '#34d399';
+      poseCtx.lineWidth = 3;
+      poseCtx.setLineDash([]);
+      poseCtx.beginPath();
+      poseCtx.moveTo(0, jumpPx);
+      poseCtx.lineTo(pw, jumpPx);
+      poseCtx.stroke();
+
+      poseCtx.strokeStyle = 'rgba(255,255,255,0.92)';
+      poseCtx.lineWidth = 2;
+      poseCtx.setLineDash([8, 6]);
+      poseCtx.beginPath();
+      poseCtx.moveTo(0, basePx);
+      poseCtx.lineTo(pw, basePx);
+      poseCtx.stroke();
+
+      poseCtx.strokeStyle = '#fbbf24';
+      poseCtx.lineWidth = 3;
+      poseCtx.setLineDash([]);
+      poseCtx.beginPath();
+      poseCtx.moveTo(0, crouchPx);
+      poseCtx.lineTo(pw, crouchPx);
+      poseCtx.stroke();
+
+      // 繪製即時追蹤光點
+      if (poseState.hasDetection) {
+        const dotX = (1 - poseState.smoothedX) * pw;
+        const dotY = poseState.smoothedY * ph;
+        poseCtx.beginPath();
+        poseCtx.arc(dotX, dotY, 13, 0, Math.PI * 2);
+        poseCtx.fillStyle = poseState.smoothedY < (poseState.baselineY - poseState.jumpThreshold)
+          ? 'rgba(52, 211, 153, 0.5)'
+          : poseState.smoothedY > (poseState.baselineY + poseState.crouchThreshold)
+            ? 'rgba(251, 191, 36, 0.5)'
+            : 'rgba(56, 189, 248, 0.5)';
+        poseCtx.fill();
+
+        poseCtx.beginPath();
+        poseCtx.arc(dotX, dotY, 6, 0, Math.PI * 2);
+        poseCtx.fillStyle = '#ffffff';
+        poseCtx.fill();
+        poseCtx.lineWidth = 2;
+        poseCtx.strokeStyle = '#0f172a';
+        poseCtx.stroke();
+      }
+    }
+
+    function startCalibration() {
+      audio.init();
+      document.getElementById('reportModal').classList.add('hidden');
+      document.getElementById('gameOverlay').classList.add('hidden');
+
+      if (!poseState.cameraReady) {
+        startGame();
+        return;
+      }
+
+      state.phase = 'calibrating';
+      audio.stopBgm();
+      poseState.isCalibrating = true;
+      poseState.calibSamples = [];
+
+      const overlay = document.getElementById('calibrationOverlay');
+      const countEl = document.getElementById('calibrationCountdown');
+      const ringEl = document.getElementById('calibRing');
+      const totalDash = 326.7;
+      overlay.classList.remove('hidden');
+
+      const startTime = performance.now();
+      const duration = 3000;
+      let lastSec = 3;
+      countEl.textContent = '3';
+      audio.playBeep(523.25);
+
+      function stepCalib(now) {
+        const elapsed = now - startTime;
+        const ratio = Math.min(1, elapsed / duration);
+        ringEl.style.strokeDashoffset = (totalDash * ratio).toFixed(1);
+
+        const secLeft = Math.ceil((duration - elapsed) / 1000);
+        if (secLeft !== lastSec && secLeft > 0) {
+          lastSec = secLeft;
+          countEl.textContent = secLeft;
+          audio.playBeep(523.25);
+        }
+
+        if (elapsed < duration) {
+          requestAnimationFrame(stepCalib);
+        } else {
+          poseState.isCalibrating = false;
+          overlay.classList.add('hidden');
+          if (poseState.calibSamples.length > 0) {
+            const avg = poseState.calibSamples.reduce((a, b) => a + b, 0) / poseState.calibSamples.length;
+            poseState.baselineY = Math.min(0.8, Math.max(0.2, avg));
+          }
+          audio.playBeep(880);
+          startGame();
+          addFloatingText('基準線鎖定！GO!', GAME_W / 2, 160, '#34d399', 30);
+        }
+      }
+      requestAnimationFrame(stepCalib);
+    }
+
+    /**
+     * =========================================================================
+     * 6. 遊戲主邏輯 (障礙物生成、金幣、連擊、終點慶祝)
+     * =========================================================================
+     */
+    function startGame() {
+      audio.init();
+      const cfg = DIFFICULTIES[state.difficulty];
+
+      state.phase = 'playing';
+      state.distance = 0;
+      state.speed = cfg.speed;
+      state.slowdownTimer = 0;
+      state.shakeTimer = 0;
+      state.score = 0;
+      state.coins = 0;
+      state.combo = 0;
+      state.maxCombo = 0;
+      state.jumpCount = 0;
+      state.dodgeCount = 0;
+      state.hitCount = 0;
+      state.worldOffset = 0;
+      state.flagProgress = 0;
+      state.particles = [];
+      state.trails = [];
+      state.floatingTexts = [];
+      state.obstacles = [];
+      state.coinItems = [];
+      state.nextSpawnX = 720;
+
+      player.y = GROUND_Y - player.standH;
+      player.h = player.standH;
+      player.vy = 0;
+      player.isGrounded = true;
+      player.isCrouching = false;
+      player.invulnTimer = 0;
+      player.scaleX = 1;
+      player.scaleY = 1;
+
+      updateHud();
+      document.getElementById('liveJumpCount').textContent = '0';
+      document.getElementById('liveDodgeCount').textContent = '0';
+      document.getElementById('hudProgressBar').style.width = '0%';
+      document.getElementById('gameOverlay').classList.add('hidden');
+      document.getElementById('reportModal').classList.add('hidden');
+
+      audio.startBgm();
+    }
+
+    function updateHud() {
+      document.getElementById('hudScore').textContent = state.score;
+      document.getElementById('hudCoins').textContent = state.coins;
+      document.getElementById('hudCombo').textContent = state.combo;
+    }
+
+    function spawnObstacleAndCoins() {
+      const cfg = DIFFICULTIES[state.difficulty];
+      if (state.distance + (GAME_W - player.x) > cfg.goalDistance - 560) return;
+
+      const isGround = Math.random() < 0.52;
+      const spawnX = GAME_W + 80;
+
+      if (isGround) {
+        const types = ['pipe', 'mushroom', 'barrel'];
+        const subType = types[Math.floor(Math.random() * types.length)];
+        const w = subType === 'pipe' ? 58 : 48;
+        const h = subType === 'pipe' ? 66 : 48;
+        state.obstacles.push({
+          kind: 'ground',
+          subType,
+          x: spawnX,
+          y: GROUND_Y - h,
+          w,
+          h,
+          rot: 0,
+          passed: false,
+          hit: false
+        });
+        // 跳躍引導金幣弧線
+        for (let i = -1; i <= 1; i++) {
+          state.coinItems.push({
+            x: spawnX + w / 2 + i * 48,
+            y: GROUND_Y - h - 78 + Math.abs(i) * 26,
+            r: 14,
+            collected: false
+          });
+        }
+      } else {
+        const subType = Math.random() < 0.5 ? 'bullet' : 'bat';
+        const w = subType === 'bullet' ? 72 : 64;
+        const h = subType === 'bullet' ? 42 : 40;
+        // 底部留出 52px：站立(76px)會撞到，蹲下(38px)完美滑過
+        const y = GROUND_Y - 52 - h;
+        state.obstacles.push({
+          kind: 'air',
+          subType,
+          x: spawnX,
+          y,
+          w,
+          h,
+          passed: false,
+          hit: false
+        });
+        // 蹲下通道引導金幣
+        for (let i = 0; i < 3; i++) {
+          state.coinItems.push({
+            x: spawnX + 14 + i * 38,
+            y: GROUND_Y - 24,
+            r: 14,
+            collected: false
+          });
+        }
+      }
+
+      state.nextSpawnX = cfg.minGap + Math.random() * (cfg.maxGap - cfg.minGap);
+    }
+
+    function updateGame() {
+      state.frameCount++;
+
+      // 更新粒子
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.type === 'confetti') p.vy += 0.09;
+        if (p.type === 'ring') p.size += 3.2;
+        p.life--;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+
+      // 更新殘影拖尾
+      for (let i = state.trails.length - 1; i >= 0; i--) {
+        state.trails[i].alpha -= 0.08;
+        if (state.trails[i].alpha <= 0) state.trails.splice(i, 1);
+      }
+
+      if (state.phase === 'victory') {
+        if (state.flagProgress < 1) state.flagProgress = Math.min(1, state.flagProgress + 0.025);
+        if (state.fxEnabled && state.frameCount % 30 === 0) {
+          spawnFireworkBurst(180 + Math.random() * (GAME_W - 360), 80 + Math.random() * 120);
+        }
+        return;
+      }
+
+      if (state.phase !== 'playing') return;
+
+      const cfg = DIFFICULTIES[state.difficulty];
+      if (state.slowdownTimer > 0) {
+        state.slowdownTimer--;
+        state.speed = cfg.speed * 0.55;
+      } else {
+        state.speed = cfg.speed;
+      }
+      if (state.shakeTimer > 0) state.shakeTimer--;
+
+      state.distance += state.speed;
+      state.worldOffset += state.speed;
+
+      const progress = Math.min(100, (state.distance / cfg.goalDistance) * 100);
+      document.getElementById('hudProgressBar').style.width = `${progress.toFixed(1)}%`;
+
+      // Squash & Stretch 彈性平滑恢復
+      player.scaleX += (1 - player.scaleX) * 0.18;
+      player.scaleY += (1 - player.scaleY) * 0.18;
+
+      // 玩家跳躍物理
+      if (!player.isGrounded) {
+        player.vy += player.gravity;
+        player.y += player.vy;
+        if (player.y >= GROUND_Y - player.h) {
+          player.y = GROUND_Y - player.h;
+          player.vy = 0;
+          player.isGrounded = true;
+          player.scaleX = 1.26;
+          player.scaleY = 0.76;
+          spawnDust(player.x + player.w / 2, GROUND_Y, 6);
+        }
+      } else {
+        player.y = GROUND_Y - player.h;
+        if (state.frameCount % 10 === 0) {
+          spawnDust(player.x + 10, GROUND_Y, 1);
+        }
+      }
+
+      // 高連擊拖尾特效 (COMBO >= 5)
+      if (state.fxEnabled && state.combo >= 5 && state.frameCount % 3 === 0) {
+        state.trails.push({
+          x: player.x,
+          y: player.y,
+          w: player.w,
+          h: player.h,
+          alpha: 0.45,
+          hue: (state.frameCount * 12) % 360
+        });
+      }
+
+      if (player.invulnTimer > 0) player.invulnTimer--;
+      player.runAnim += state.speed * 0.065;
+
+      // 生成障礙物
+      state.nextSpawnX -= state.speed;
+      if (state.nextSpawnX <= 0) spawnObstacleAndCoins();
+
+      // 障礙物更新與碰撞
+      const pBox = { x: player.x + 8, y: player.y + 4, w: player.w - 16, h: player.h - 6 };
+
+      for (let i = state.obstacles.length - 1; i >= 0; i--) {
+        const obs = state.obstacles[i];
+        const extraSpd = obs.subType === 'bullet' ? 1.2 : obs.subType === 'barrel' ? 0.8 : 0;
+        obs.x -= (state.speed + extraSpd);
+        if (obs.subType === 'barrel') obs.rot -= 0.14;
+
+        if (!obs.hit && player.invulnTimer === 0) {
+          const hit =
+            pBox.x < obs.x + obs.w - 6 &&
+            pBox.x + pBox.w > obs.x + 6 &&
+            pBox.y < obs.y + obs.h - 4 &&
+            pBox.y + pBox.h > obs.y + 4;
+
+          if (hit) {
+            obs.hit = true;
+            state.hitCount++;
+            state.combo = 0;
+            player.invulnTimer = 70;
+            state.slowdownTimer = 40;
+            if (state.fxEnabled) state.shakeTimer = 12;
+            audio.playBonk();
+            updateHud();
+            addFloatingText('哎呀！再接再厲！', player.x + 40, player.y - 22, '#fbbf24', 22);
+          }
+        }
+
+        if (!obs.passed && obs.x + obs.w < player.x) {
+          obs.passed = true;
+          if (!obs.hit) {
+            state.dodgeCount++;
+            state.combo++;
+            if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+            const bonus = 100 + state.combo * 20;
+            state.score += bonus;
+            document.getElementById('liveDodgeCount').textContent = state.dodgeCount;
+            updateHud();
+            spawnPerfectRing(player.x + player.w / 2, player.y + player.h / 2, state.combo >= 5 ? '#facc15' : '#34d399');
+
+            if (state.combo >= 3) {
+              audio.playComboArpeggio(state.combo);
+              addFloatingText(`COMBO x${state.combo}! +${bonus}`, player.x + 40, player.y - 30, '#f472b6', 25);
+            } else {
+              const label = obs.kind === 'ground' ? 'NICE! +100' : 'SUPER! +100';
+              addFloatingText(label, player.x + 35, player.y - 26, '#34d399', 23);
+            }
+          }
+        }
+
+        if (obs.x + obs.w < -120) state.obstacles.splice(i, 1);
+      }
+
+      // 金幣更新與拾取
+      for (let i = state.coinItems.length - 1; i >= 0; i--) {
+        const c = state.coinItems[i];
+        c.x -= state.speed;
+        if (!c.collected) {
+          const dx = (player.x + player.w / 2) - c.x;
+          const dy = (player.y + player.h / 2) - c.y;
+          if (Math.hypot(dx, dy) < c.r + 28) {
+            c.collected = true;
+            state.coins++;
+            state.score += 50;
+            updateHud();
+            audio.playCoin();
+            spawnStarburst(c.x, c.y, '#fde047', 8);
+            addFloatingText('+50', c.x, c.y - 12, '#fde047', 18);
+          }
+        }
+        if (c.x < -50) state.coinItems.splice(i, 1);
+      }
+
+      // 浮動文字
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i];
+        ft.y -= 1.3;
+        ft.life--;
+        if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+      }
+
+      // 抵達終點星光城堡
+      if (state.distance >= cfg.goalDistance) {
+        triggerVictory();
+      }
+    }
+
+    function triggerVictory() {
+      state.phase = 'victory';
+      audio.playVictory();
+      if (state.fxEnabled) {
+        spawnFireworkBurst(GAME_W * 0.3, 130);
+        spawnFireworkBurst(GAME_W * 0.7, 120);
+        spawnFireworkBurst(GAME_W * 0.5, 95);
+      }
+      setTimeout(() => showGloryReport(), 2000);
+    }
+
+    function showGloryReport() {
+      const totalObs = state.dodgeCount + state.hitCount;
+      const rate = totalObs > 0 ? state.dodgeCount / totalObs : 1;
+
+      let stars = '⭐⭐⭐';
+      let title = '🏆 星光閃耀大冒險家';
+      if (rate >= 0.9 && state.maxCombo >= 5) {
+        stars = '⭐⭐⭐';
+        title = '👑 無敵疾風星光傳說';
+      } else if (rate >= 0.75) {
+        stars = '⭐⭐⭐';
+        title = '🌟 星光閃耀大冒險家';
+      } else if (rate >= 0.5) {
+        stars = '⭐⭐☆';
+        title = '⚡ 活力滿點疾風俠';
+      } else {
+        stars = '⭐☆☆';
+        title = '🍄 勇敢衝鋒冒險新手';
+      }
+
+      document.getElementById('repStars').textContent = stars;
+      document.getElementById('repTitleBadge').textContent = title;
+      document.getElementById('repScore').textContent = state.score;
+      document.getElementById('repCoins').textContent = state.coins;
+      document.getElementById('repMaxCombo').textContent = `${state.maxCombo}x`;
+      document.getElementById('repJumps').textContent = state.jumpCount;
+      document.getElementById('repDodges').textContent = state.dodgeCount;
+      document.getElementById('reportModal').classList.remove('hidden');
+    }
+
+    /**
+     * =========================================================================
+     * 7. 華麗模式 vs 專注簡約模式 Canvas 繪圖引擎
+     * =========================================================================
+     */
+    function drawGame() {
+      if (gameCanvas.width !== GAME_W || gameCanvas.height !== GAME_H) {
+        gameCanvas.width = GAME_W;
+        gameCanvas.height = GAME_H;
+      }
+
+      ctx.save();
+
+      // 輕微畫面震動 (僅華麗模式開啟時)
+      if (state.fxEnabled && state.shakeTimer > 0) {
+        const sx = (Math.random() - 0.5) * 8;
+        const sy = (Math.random() - 0.5) * 8;
+        ctx.translate(sx, sy);
+      }
+
+      // 1. 背景繪製
+      if (state.fxEnabled) {
+        // 華麗模式：星光王國夢幻漸層天空
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+        skyGrad.addColorStop(0, '#1d4ed8');
+        skyGrad.addColorStop(0.55, '#38bdf8');
+        skyGrad.addColorStop(1, '#bae6fd');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, GAME_W, GROUND_Y);
+
+        // 閃爍星光
+        state.bgStars.forEach(s => {
+          const alpha = 0.4 + 0.6 * Math.abs(Math.sin(state.frameCount * 0.04 + s.phase));
+          ctx.fillStyle = `rgba(254, 240, 138, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 漂浮星光浮島 (視差層 1)
+        const islandOff = (state.worldOffset * 0.12) % 640;
+        for (let x = -islandOff; x < GAME_W + 640; x += 640) {
+          drawFloatingIsland(x + 220, 145);
+        }
+
+        // 遠山 (視差層 2)
+        const hillOff = (state.worldOffset * 0.22) % 480;
+        for (let x = -hillOff; x < GAME_W + 480; x += 480) {
+          ctx.fillStyle = '#34d399';
+          ctx.beginPath();
+          ctx.arc(x + 120, GROUND_Y, 135, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath();
+          ctx.arc(x + 340, GROUND_Y, 95, Math.PI, 0);
+          ctx.fill();
+        }
+
+        // 白雲 (視差層 3)
+        const cloudOff = (state.worldOffset * 0.16) % 360;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        for (let x = -cloudOff; x < GAME_W + 360; x += 360) {
+          drawCloud(x + 90, 88, 1);
+          drawCloud(x + 270, 130, 0.78);
+        }
+      } else {
+        // 專注簡約模式：乾淨、柔和、高對比的清爽天空，無任何干擾背景元素
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(0, 0, GAME_W, GROUND_Y);
+      }
+
+      // 2. 草地與地面
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(0, GROUND_Y, GAME_W, 18);
+      ctx.fillStyle = state.fxEnabled ? '#b45309' : '#92400e';
+      ctx.fillRect(0, GROUND_Y + 18, GAME_W, GAME_H - GROUND_Y - 18);
+
+      if (state.fxEnabled) {
+        const tileW = 48;
+        const shift = state.worldOffset % tileW;
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        for (let x = -shift; x < GAME_W + tileW; x += tileW) {
+          ctx.strokeRect(x, GROUND_Y + 18, tileW, 34);
+          ctx.strokeRect(x - tileW / 2, GROUND_Y + 52, tileW, 34);
+        }
+      }
+
+      // 3. 終點宏偉星光城堡
+      const cfg = DIFFICULTIES[state.difficulty];
+      const distRemaining = cfg.goalDistance - state.distance;
+      if (distRemaining < GAME_W) {
+        drawGoalCastle(player.x + 80 + distRemaining);
+      }
+
+      // 4. 金幣
+      state.coinItems.forEach(c => {
+        if (c.collected) return;
+        const spin = state.fxEnabled ? Math.max(0.3, Math.abs(Math.cos(state.frameCount * 0.09))) : 1;
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.scale(spin, 1);
+        ctx.beginPath();
+        ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ca8a04';
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-3, -7, 6, 14);
+        ctx.restore();
+      });
+
+      // 5. 障礙物與提前預警圖示
+      state.obstacles.forEach(obs => {
+        if (obs.subType === 'pipe') drawPipe(obs);
+        else if (obs.subType === 'mushroom') drawMushroom(obs);
+        else if (obs.subType === 'barrel') drawBarrel(obs);
+        else if (obs.subType === 'bullet') drawBullet(obs);
+        else if (obs.subType === 'bat') drawBat(obs);
+
+        // 提前預警圖示 (兩種模式皆保留，確保清晰好辨識)
+        if (obs.x > player.x + 20 && obs.x < player.x + 480) {
+          const isJump = obs.kind === 'ground';
+          const bob = state.fxEnabled ? Math.sin(state.frameCount * 0.18) * 4 : 0;
+          const badgeY = obs.y - 34 + bob;
+          ctx.save();
+          ctx.fillStyle = isJump ? '#059669' : '#d97706';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5;
+          roundRect(ctx, obs.x + obs.w / 2 - 44, badgeY - 16, 88, 30, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 16px "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isJump ? '⬆️ 跳！' : '⬇️ 蹲！', obs.x + obs.w / 2, badgeY - 1);
+          ctx.restore();
+        }
+      });
+
+      // 6. 高連擊殘影拖尾 (僅華麗模式)
+      if (state.fxEnabled) {
+        state.trails.forEach(t => {
+          ctx.save();
+          ctx.globalAlpha = t.alpha;
+          ctx.fillStyle = `hsl(${t.hue}, 95%, 65%)`;
+          roundRect(ctx, t.x + 4, t.y + 4, t.w - 8, t.h - 8, 10);
+          ctx.fill();
+          ctx.restore();
+        });
+      }
+
+      // 7. 繪製主角
+      drawPlayer();
+
+      // 8. 繪製所有粒子特效 (僅華麗模式)
+      if (state.fxEnabled) {
+        state.particles.forEach(p => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          if (p.type === 'ring') {
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+
+      // 9. 彈跳加分字樣
+      state.floatingTexts.forEach(ft => {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life / 20);
+        ctx.font = `900 ${ft.size}px "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    function drawFloatingIsland(x, y) {
+      ctx.save();
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.moveTo(x - 45, y);
+      ctx.lineTo(x + 45, y);
+      ctx.lineTo(x + 15, y + 32);
+      ctx.lineTo(x - 18, y + 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#4ade80';
+      roundRect(ctx, x - 48, y - 10, 96, 14, 7);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCloud(x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(24, -8, 28, 0, Math.PI * 2);
+      ctx.arc(52, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPipe(obs) {
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 3;
+      ctx.fillRect(obs.x + 5, obs.y + 18, obs.w - 10, obs.h - 18);
+      ctx.strokeRect(obs.x + 5, obs.y + 18, obs.w - 10, obs.h - 18);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(obs.x, obs.y, obs.w, 20);
+      ctx.strokeRect(obs.x, obs.y, obs.w, 20);
+    }
+
+    function drawMushroom(obs) {
+      const cx = obs.x + obs.w / 2;
+      const cy = obs.y + obs.h / 2;
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(cx - 12, obs.y + obs.h - 16, 24, 16);
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 2, obs.w / 2, Math.PI, 0);
+      ctx.lineTo(obs.x + obs.w, cy + 8);
+      ctx.lineTo(obs.x, cy + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#450a0a';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 10, cy - 6, 6, 8);
+      ctx.fillRect(cx + 4, cy - 6, 6, 8);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cx - 9, cy - 4, 3, 5);
+      ctx.fillRect(cx + 5, cy - 4, 3, 5);
+    }
+
+    function drawBarrel(obs) {
+      const cx = obs.x + obs.w / 2;
+      const cy = obs.y + obs.h / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(obs.rot);
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.w / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(-obs.w / 2 + 4, 0);
+      ctx.lineTo(obs.w / 2 - 4, 0);
+      ctx.moveTo(0, -obs.h / 2 + 4);
+      ctx.lineTo(0, obs.h / 2 - 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawBullet(obs) {
+      ctx.save();
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(obs.x + 22, obs.y + obs.h / 2, obs.h / 2, Math.PI / 2, (Math.PI * 3) / 2);
+      ctx.lineTo(obs.x + obs.w, obs.y);
+      ctx.lineTo(obs.x + obs.w, obs.y + obs.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(obs.x + 24, obs.y + obs.h / 2 - 4, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(obs.x + 22, obs.y + obs.h / 2 - 4, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBat(obs) {
+      const cx = obs.x + obs.w / 2;
+      const cy = obs.y + obs.h / 2;
+      const flap = Math.sin(state.frameCount * 0.28) * 10;
+      ctx.save();
+      ctx.fillStyle = '#7e22ce';
+      ctx.strokeStyle = '#3b0764';
+      ctx.lineWidth = 2.5;
+      // 翅膀
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx - 30, cy - 12 + flap);
+      ctx.lineTo(cx - 22, cy + 12);
+      ctx.lineTo(cx, cy + 6);
+      ctx.lineTo(cx + 22, cy + 12);
+      ctx.lineTo(cx + 30, cy - 12 + flap);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 身體與發光眼睛
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(cx - 6, cy - 4, 4, 4);
+      ctx.fillRect(cx + 2, cy - 4, 4, 4);
+      ctx.restore();
+    }
+
+    function drawGoalCastle(x) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(x, GROUND_Y - 235, 8, 235);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(x + 4, GROUND_Y - 238, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      const flagY = GROUND_Y - 215 + state.flagProgress * 125;
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.moveTo(x + 8, flagY);
+      ctx.lineTo(x + 70, flagY + 18);
+      ctx.lineTo(x + 8, flagY + 36);
+      ctx.closePath();
+      ctx.fill();
+
+      const cx = x + 90;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 3;
+      ctx.fillRect(cx, GROUND_Y - 140, 140, 140);
+      ctx.strokeRect(cx, GROUND_Y - 140, 140, 140);
+      // 尖塔
+      ctx.fillStyle = '#3b82f6';
+      ctx.beginPath();
+      ctx.moveTo(cx + 40, GROUND_Y - 140);
+      ctx.lineTo(cx + 70, GROUND_Y - 195);
+      ctx.lineTo(cx + 100, GROUND_Y - 140);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 城門
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(cx + 70, GROUND_Y - 40, 28, Math.PI, 0);
+      ctx.lineTo(cx + 98, GROUND_Y);
+      ctx.lineTo(cx + 42, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawPlayer() {
+      if (player.invulnTimer > 0 && Math.floor(player.invulnTimer / 5) % 2 === 0) return;
+
+      ctx.save();
+      const cx = player.x + player.w / 2;
+      const bottomY = player.y + player.h;
+
+      // 高連擊金色/彩虹光環 (僅華麗模式)
+      if (state.fxEnabled && state.combo >= 5) {
+        ctx.save();
+        ctx.strokeStyle = `hsl(${(state.frameCount * 10) % 360}, 95%, 60%)`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, player.y + player.h / 2, 42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 蹲下滑行護盾微光 (僅華麗模式)
+      if (state.fxEnabled && player.isCrouching) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        roundRect(ctx, player.x - 6, player.y - 4, player.w + 12, player.h + 6, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 套用 Squash & Stretch 彈性縮放 (以腳底為基準點)
+      ctx.translate(cx, bottomY);
+      ctx.scale(player.scaleX, player.scaleY);
+      ctx.translate(-player.w / 2, -player.h);
+
+      const w = player.w;
+      const h = player.h;
+
+      if (player.isCrouching) {
+        ctx.fillStyle = '#2563eb';
+        roundRect(ctx, 4, 14, w - 8, h - 14, 8);
+        ctx.fill();
+        ctx.fillStyle = '#fed7aa';
+        roundRect(ctx, 8, 6, w - 14, 18, 6);
+        ctx.fill();
+        ctx.fillStyle = '#dc2626';
+        roundRect(ctx, 4, 0, w - 4, 12, 6);
+        ctx.fill();
+        ctx.fillRect(w - 12, 6, 14, 5);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(w - 16, 13, 4, 5);
+      } else {
+        const legSwing = player.isGrounded ? Math.sin(player.runAnim) * 8 : 6;
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(8 + legSwing, h - 14, 14, 14);
+        ctx.fillRect(w - 22 - legSwing, h - 14, 14, 14);
+        ctx.fillStyle = '#2563eb';
+        roundRect(ctx, 6, 36, w - 12, 28, 6);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(16, 46, 3, 0, Math.PI * 2);
+        ctx.arc(w - 16, 46, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(8, 28, w - 16, 12);
+        ctx.fillStyle = '#fed7aa';
+        roundRect(ctx, 10, 10, w - 18, 22, 7);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(w - 18, 16, 4, 6);
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(w - 20, 25, 12, 4);
+        ctx.fillStyle = '#dc2626';
+        roundRect(ctx, 6, 0, w - 8, 14, 7);
+        ctx.fill();
+        ctx.fillRect(w - 14, 8, 16, 5);
+      }
+      ctx.restore();
+    }
+
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+    }
+
+    function gameLoop() {
+      updateGame();
+      drawGame();
+      requestAnimationFrame(gameLoop);
+    }
+
+    /**
+     * =========================================================================
+     * 8. 一鍵開關同步與 UI 事件綁定
+     * =========================================================================
+     */
+    function toggleFx() {
+      state.fxEnabled = !state.fxEnabled;
+      if (!state.fxEnabled) {
+        // 立即清除所有粒子、拖尾與震動，瞬間進入專注簡約模式
+        state.particles = [];
+        state.trails = [];
+        state.shakeTimer = 0;
+      }
+      const btnTop = document.getElementById('btnToggleFxTop');
+      const btnHome = document.getElementById('btnToggleFxHome');
+      if (state.fxEnabled) {
+        document.getElementById('fxTopIcon').textContent = '✨';
+        document.getElementById('fxTopText').textContent = '華麗特效：開';
+        btnTop.className = 'arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 border-2 border-fuchsia-300 text-white font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5 cursor-pointer';
+        btnHome.textContent = '✨ 華麗特效：開';
+        btnHome.className = 'arcade-btn py-2.5 px-3 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 border-2 border-fuchsia-300 text-white font-black text-xs sm:text-sm cursor-pointer';
+      } else {
+        document.getElementById('fxTopIcon').textContent = '🌿';
+        document.getElementById('fxTopText').textContent = '專注簡約：開';
+        btnTop.className = 'arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-slate-400 text-slate-100 font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5 cursor-pointer';
+        btnHome.textContent = '🌿 華麗特效：關（簡約）';
+        btnHome.className = 'arcade-btn py-2.5 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-slate-400 text-slate-100 font-black text-xs sm:text-sm cursor-pointer';
+      }
+    }
+
+    function toggleAudio() {
+      audio.setEnabled(!audio.enabled);
+      const btnTop = document.getElementById('btnToggleAudioTop');
+      const btnHome = document.getElementById('btnToggleAudioHome');
+      if (audio.enabled) {
+        document.getElementById('audioTopIcon').textContent = '🔊';
+        document.getElementById('audioTopText').textContent = '音樂音效：開';
+        btnTop.className = 'arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 border-2 border-sky-300 text-white font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5 cursor-pointer';
+        btnHome.textContent = '🔊 音樂音效：開';
+        btnHome.className = 'arcade-btn py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 border-2 border-sky-300 text-white font-black text-xs sm:text-sm cursor-pointer';
+      } else {
+        document.getElementById('audioTopIcon').textContent = '🔇';
+        document.getElementById('audioTopText').textContent = '音樂音效：關';
+        btnTop.className = 'arcade-btn px-3 sm:px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-slate-400 text-slate-300 font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5 cursor-pointer';
+        btnHome.textContent = '🔇 音樂音效：關';
+        btnHome.className = 'arcade-btn py-2.5 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-slate-400 text-slate-300 font-black text-xs sm:text-sm cursor-pointer';
+      }
+    }
+
+    document.getElementById('btnToggleFxTop').addEventListener('click', toggleFx);
+    document.getElementById('btnToggleFxHome').addEventListener('click', toggleFx);
+    document.getElementById('btnToggleAudioTop').addEventListener('click', toggleAudio);
+    document.getElementById('btnToggleAudioHome').addEventListener('click', toggleAudio);
+
+    document.getElementById('btnCalibrateTop').addEventListener('click', startCalibration);
+    document.getElementById('btnOverlayCalibrate').addEventListener('click', startCalibration);
+    document.getElementById('btnReportRecalibrate').addEventListener('click', startCalibration);
+    document.getElementById('btnStartTop').addEventListener('click', startGame);
+    document.getElementById('btnOverlayStart').addEventListener('click', startGame);
+    document.getElementById('btnReportReplay').addEventListener('click', startGame);
+    document.getElementById('btnRetryCamera').addEventListener('click', initCameraAndPose);
+
+    // 鍵盤控制
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        triggerJump();
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        poseState.keyCrouchHeld = true;
+        updateCrouchState();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        poseState.keyCrouchHeld = false;
+        updateCrouchState();
+      }
+    });
+
+    // 觸控按鈕
+    const btnTouchJump = document.getElementById('btnTouchJump');
+    const btnTouchCrouch = document.getElementById('btnTouchCrouch');
+    btnTouchJump.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      btnTouchJump.classList.add('pressed');
+      triggerJump();
+    });
+    btnTouchJump.addEventListener('pointerup', () => btnTouchJump.classList.remove('pressed'));
+    btnTouchJump.addEventListener('pointerleave', () => btnTouchJump.classList.remove('pressed'));
+
+    btnTouchCrouch.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      btnTouchCrouch.classList.add('pressed');
+      poseState.touchCrouchHeld = true;
+      updateCrouchState();
+    });
+    const relTouchCrouch = () => {
+      btnTouchCrouch.classList.remove('pressed');
+      poseState.touchCrouchHeld = false;
+      updateCrouchState();
+    };
+    btnTouchCrouch.addEventListener('pointerup', relTouchCrouch);
+    btnTouchCrouch.addEventListener('pointerleave', relTouchCrouch);
+    btnTouchCrouch.addEventListener('pointercancel', relTouchCrouch);
+
+    // 難度分級
+    document.querySelectorAll('.diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const diff = btn.dataset.diff;
+        state.difficulty = diff;
+        const cfg = DIFFICULTIES[diff];
+        document.getElementById('diffDescText').textContent = cfg.desc;
+        document.getElementById('hudDiffBadge').textContent = cfg.name;
+        document.querySelectorAll('.diff-btn').forEach(b => {
+          b.className = 'diff-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-base border-2 bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 cursor-pointer';
+        });
+        btn.className = 'diff-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-base border-2 bg-emerald-600 border-emerald-300 text-white cursor-pointer';
+      });
+    });
+
+    // 站姿 / 坐姿模式切換與滑桿
+    const sliderJump = document.getElementById('sliderJumpThresh');
+    const sliderCrouch = document.getElementById('sliderCrouchThresh');
+    function syncSliders() {
+      poseState.jumpThreshold = Number(sliderJump.value) / 100;
+      poseState.crouchThreshold = Number(sliderCrouch.value) / 100;
+      document.getElementById('jumpThreshVal').textContent = `${sliderJump.value}%`;
+      document.getElementById('crouchThreshVal').textContent = `${sliderCrouch.value}%`;
+    }
+    sliderJump.addEventListener('input', syncSliders);
+    sliderCrouch.addEventListener('input', syncSliders);
+
+    document.getElementById('btnModeStanding').addEventListener('click', () => {
+      poseState.mode = 'standing';
+      document.getElementById('btnModeStanding').className = 'mode-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm border-2 bg-sky-600 border-sky-300 text-white cursor-pointer';
+      document.getElementById('btnModeSeated').className = 'mode-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm border-2 bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 cursor-pointer';
+      document.getElementById('modeDescText').textContent = '暢快跳躍與深蹲閃避，享受滿分全身動感體驗！';
+      sliderJump.value = 8;
+      sliderCrouch.value = 10;
+      syncSliders();
+    });
+
+    document.getElementById('btnModeSeated').addEventListener('click', () => {
+      poseState.mode = 'seated';
+      document.getElementById('btnModeSeated').className = 'mode-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm border-2 bg-sky-600 border-sky-300 text-white cursor-pointer';
+      document.getElementById('btnModeStanding').className = 'mode-btn arcade-btn py-2.5 px-2 rounded-xl font-black text-xs sm:text-sm border-2 bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 cursor-pointer';
+      document.getElementById('modeDescText').textContent = '輕鬆微幅挺身或低頭即可感應，坐著也能暢玩全關卡！';
+      sliderJump.value = 4;
+      sliderCrouch.value = 5;
+      syncSliders();
+    });
+
+    window.onload = function () {
+      syncSliders();
+      gameLoop();
+      initCameraAndPose();
+    };
+  </script>
+</body>
+</html>
