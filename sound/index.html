@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>大聲公集氣大作戰</title>
-  <meta name="claude:search" content="大聲公集氣大作戰是一款注音發音練習的聲控對戰遊戲，玩家對著目標注音持續發聲 1 到 10 秒來集氣攻擊，可單人闖關或輪流對戰。畫面為深色科技風格，有集氣條、血量與關卡進度，並提供一鍵模擬測試與老師判定命中按鈕。類似課堂發音練習或語音集氣對戰遊戲。">
+  <meta name="claude:search" content="大聲公集氣大作戰是一款注音發音練習的聲控對戰遊戲，玩家對著目標注音持續發聲來集氣攻擊，會自動辨識發音並計算音量與持續秒數，可單人闖關或輪流對戰。畫面為深色科技風格，有集氣條、血量與關卡進度，並提供模擬測試與老師判定命中按鈕。類似課堂發音練習或語音集氣對戰遊戲。">
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Noto Sans TC -->
@@ -39,10 +39,16 @@
       overflow: hidden;
     }
 
-    /* 嚴格互動層級：所有控制列與按鈕都在 z-index: 100 且保證可點 */
-    .ui-layer {
+    /* 嚴格互動層級 */
+    .top-layer {
       position: relative;
       z-index: 100;
+      pointer-events: auto;
+    }
+
+    .bottom-layer {
+      position: relative;
+      z-index: 90;
       pointer-events: auto;
     }
 
@@ -63,7 +69,7 @@
       touch-action: pan-x;
     }
 
-    /* 關閉的彈窗強制徹底隱藏，絕不殘留遮擋點擊 */
+    /* 關閉的彈窗強制徹底隱藏 */
     .modal-hidden {
       display: none !important;
       pointer-events: none !important;
@@ -75,8 +81,8 @@
       z-index: 1;
       background-color: #0b1121;
       background-image:
-        radial-gradient(circle at 24% 52%, rgba(34, 211, 238, 0.15) 0%, transparent 45%),
-        radial-gradient(circle at 76% 52%, rgba(244, 63, 94, 0.15) 0%, transparent 45%),
+        radial-gradient(circle at 24% 52%, rgba(34, 211, 238, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 76% 52%, rgba(244, 63, 94, 0.16) 0%, transparent 45%),
         linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
         linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
       background-size: 100% 100%, 100% 100%, 30px 30px, 30px 30px;
@@ -131,7 +137,6 @@
     .anim-hit-right { animation: hitKnockRight 0.5s ease-out; }
     .anim-hit-left { animation: hitKnockLeft 0.5s ease-out; }
 
-    /* MISS 閃避動畫 */
     @keyframes dodgeRight {
       0%, 100% { transform: translate(0, 0) rotate(0deg); }
       35% { transform: translate(22px, -16px) rotate(12deg) scale(0.95); }
@@ -183,7 +188,7 @@
       100% { opacity: 0; transform: translate(-50%, -60px) scale(0.95); }
     }
     .damage-pop {
-      animation: floatDamage 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: floatDamage 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       text-shadow: 0 3px 0 #090d1a, 0 0 14px rgba(251, 191, 36, 0.85);
     }
 
@@ -209,7 +214,7 @@
     }
 
     .bottom-dock {
-      max-height: 44vh;
+      max-height: 45vh;
       overflow-y: auto;
     }
   </style>
@@ -217,8 +222,8 @@
 <body>
   <div class="app-shell">
 
-    <!-- ==================== 1. 頂部控制列 (z-index: 100, pointer-events: auto) ==================== -->
-    <header class="ui-layer shrink-0 w-full bg-[#111827] border-b-2 border-slate-700 px-2.5 sm:px-4 py-1.5 shadow-xl">
+    <!-- ==================== 1. 頂部控制列 (z-index: 100) ==================== -->
+    <header class="top-layer shrink-0 w-full bg-[#111827] border-b-2 border-slate-700 px-2.5 sm:px-4 py-1.5 shadow-xl">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
 
         <!-- 左：標題與關卡 -->
@@ -231,7 +236,7 @@
           <div>
             <div class="flex items-center gap-1.5">
               <h1 class="text-sm sm:text-base font-black text-white leading-none">大聲公集氣大作戰</h1>
-              <span class="px-1.5 py-0.5 rounded bg-emerald-400 text-slate-950 text-[10px] font-black">1-10s Auto</span>
+              <span class="px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-400 to-emerald-400 text-slate-950 text-[10px] font-black">Auto Pro 雙引擎</span>
             </div>
             <div id="headerStageText" class="text-[11px] font-bold text-cyan-300 leading-tight">🏆 單人闖關・第 1 / 4 關</div>
           </div>
@@ -244,7 +249,7 @@
               <span>🎯 目標發音</span>
               <span id="lockTag" class="hidden px-1 rounded bg-rose-500 text-white text-[9px]">🔒鎖定</span>
             </div>
-            <div id="targetWordDisplay" class="text-xl sm:text-2xl font-black text-white tracking-wider leading-none mt-0.5">ㄚ</div>
+            <div id="targetWordDisplay" class="text-xl sm:text-2xl font-black text-white tracking-wider leading-none mt-0.5">啊</div>
           </div>
           <button id="btnPlayStd" type="button" class="btn-3d px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black">
             🔊 示範
@@ -254,12 +259,12 @@
           </button>
         </div>
 
-        <!-- 中右：獨立大按鈕「目標秒數設定器 (1～10 秒)」 -->
-        <div class="ui-layer flex flex-wrap items-center gap-1.5 bg-slate-950 border-2 border-cyan-400 rounded-2xl px-2.5 py-1 shadow-[0_0_14px_rgba(34,211,238,0.28)]">
+        <!-- 中右：1～10 秒目標秒數設定器 -->
+        <div class="top-layer flex flex-wrap items-center gap-1.5 bg-slate-950 border-2 border-cyan-400 rounded-2xl px-2.5 py-1 shadow-[0_0_14px_rgba(34,211,238,0.28)]">
           <button id="btnDurMinus" type="button" aria-label="減少1秒" class="btn-3d w-8 h-8 rounded-xl bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 border border-cyan-400/70 text-cyan-300 font-black text-lg flex items-center justify-center">
             －
           </button>
-          <div class="px-1.5 text-center leading-tight min-w-[72px]">
+          <div class="px-1 text-center leading-tight min-w-[68px]">
             <div class="text-[9px] font-black text-cyan-300">⏱️ 肺活量目標</div>
             <div class="text-sm sm:text-base font-black text-white">目標：<span id="headerDurValue" class="text-amber-400">2</span> 秒</div>
           </div>
@@ -277,8 +282,11 @@
           </div>
         </div>
 
-        <!-- 右：模式切換 / 題庫設定 / 音效 -->
+        <!-- 右：模式 / 校準 / 設定 / 音效 -->
         <div class="flex items-center gap-1.5">
+          <button id="btnCalibrate" type="button" class="btn-3d px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-black">
+            🔧 環境底噪校準
+          </button>
           <button id="btnModeToggle" type="button" class="btn-3d px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black">
             🎮 單人闖關
           </button>
@@ -322,7 +330,7 @@
           <div id="turnBadge" class="px-2.5 py-1 rounded-full bg-cyan-500/25 border border-cyan-400 text-cyan-200 text-[11px] font-black whitespace-nowrap">
             ⚡ 1P 回合
           </div>
-          <button id="btnSwitchTurn" type="button" class="ui-layer hidden mt-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400 text-amber-300 text-[10px] font-black">
+          <button id="btnSwitchTurn" type="button" class="top-layer hidden mt-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400 text-amber-300 text-[10px] font-black">
             ⇄ 換人回合
           </button>
         </div>
@@ -347,7 +355,7 @@
       <!-- 中央：左右雙方角色 SVG (z-index: 25, pointer-events: none) -->
       <div class="relative max-w-6xl w-full mx-auto grid grid-cols-2 items-center my-auto" style="z-index: 25; pointer-events: none;">
         <!-- 左側 1P 聲波精靈 -->
-        <div class="relative flex items-center justify-center h-28 sm:h-40">
+        <div class="relative flex items-center justify-center h-28 sm:h-36">
           <div id="p1CharWrap" class="relative w-24 h-24 sm:w-36 sm:h-36 flex items-center justify-center">
             <svg id="p1Svg" viewBox="0 0 140 140" class="w-full h-full anim-idle drop-shadow-[0_8px_16px_rgba(34,211,238,0.55)]">
               <path d="M28 92 Q8 106 16 122 L50 108 Z" fill="#f43f5e" />
@@ -371,7 +379,7 @@
         </div>
 
         <!-- 右側 Boss / 2P -->
-        <div class="relative flex items-center justify-center h-28 sm:h-40">
+        <div class="relative flex items-center justify-center h-28 sm:h-36">
           <div id="p2CharWrap" class="relative w-24 h-24 sm:w-36 sm:h-36 flex items-center justify-center">
             <div id="p2SvgSlot" class="w-full h-full anim-idle"></div>
             <div id="p2DamageText" class="hidden absolute -top-4 left-1/2 whitespace-nowrap font-black text-lg sm:text-2xl text-amber-300"></div>
@@ -379,21 +387,42 @@
         </div>
       </div>
 
-      <!-- 舞台底部：PBS 正向鼓勵與即時辨識狀態列 (z-index: 100) -->
-      <div class="ui-layer max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 bg-slate-950/92 border border-slate-700 rounded-2xl px-3 py-1.5">
-        <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-black">
-          <span class="text-cyan-300">🎤 辨識結果：<span id="liveHeardText" class="text-white">等待發聲…</span></span>
-          <span class="text-slate-600 hidden sm:inline">｜</span>
-          <span id="pbsBannerText" class="text-amber-300">✨ 調整好上方目標秒數，開啟自動收音後直接開口就能集氣！</span>
+      <!-- 舞台底部：智慧雙引擎即時自動判讀 HUD (z-index: 95) -->
+      <div class="top-layer max-w-6xl w-full mx-auto bg-slate-950/94 border border-cyan-500/40 rounded-2xl px-3 py-2 space-y-1.5 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <!-- 左：即時辨識文字與候選提示 -->
+          <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-black">
+            <span class="text-cyan-300">🎤 即時辨識：<span id="liveHeardText" class="text-white">等待發聲…</span></span>
+            <span id="liveCandidatesText" class="text-[11px] font-bold text-slate-400"></span>
+          </div>
+
+          <!-- 右：發音準確度條 + 引擎來源徽章 + 低調備用手動補判 -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-black text-amber-300">🎯 準確度</span>
+              <div class="w-24 sm:w-32 h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+                <div id="accBar" class="h-full rounded-full transition-all duration-150 bg-rose-500" style="width: 0%;"></div>
+              </div>
+              <span id="accPercentText" class="text-xs sm:text-sm font-black text-white min-w-[38px] text-right">0%</span>
+            </div>
+            <span id="engineSourceBadge" class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-[10px] font-black">
+              雙引擎待命
+            </span>
+            <button id="btnManualBackup" type="button" title="僅供特殊狀況備用，主流程完全自動" class="btn-3d px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-emerald-300 text-[10px] font-bold">
+              👨‍🏫 臨時手動補判（選用）
+            </button>
+          </div>
         </div>
-        <button id="btnTeacherHit" type="button" class="btn-3d px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black shadow">
-          ✅ 老師判定命中
-        </button>
+
+        <!-- PBS 正向回饋提示 -->
+        <div id="pbsBannerText" class="text-xs font-bold text-amber-300 truncate">
+          ✨ 智慧雙引擎已就緒（ASR 多候選語音＋FFT 聲學共振峰），開啟自動收音後直接開口即可自動判讀！
+        </div>
       </div>
     </main>
 
-    <!-- ==================== 3. 底部雙軌分離式儀表板與操控面板 (z-index: 100) ==================== -->
-    <section class="ui-layer bottom-dock shrink-0 w-full bg-[#111827] border-t-2 border-slate-700 px-2.5 sm:px-4 py-2">
+    <!-- ==================== 3. 底部雙軌分離式儀表板與操控面板 (z-index: 90) ==================== -->
+    <section class="bottom-layer bottom-dock shrink-0 w-full bg-[#111827] border-t-2 border-slate-700 px-2.5 sm:px-4 py-2">
       <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
 
         <!-- 軌道 A：🔊 音量威力 (dB → ATK) -->
@@ -401,7 +430,7 @@
           <div class="flex items-center justify-between">
             <div>
               <div class="text-xs font-black text-cyan-300">軌道 A｜🔊 音量威力 ＝ 攻擊力 (ATK)</div>
-              <div class="text-[10px] font-bold text-slate-400">聲音越宏亮，基礎攻擊力越高 (10～60)</div>
+              <div class="text-[10px] font-bold text-slate-400">觸發門檻：<span id="thresholdInfo" class="text-teal-300">46 dB</span>（可一鍵校準底噪）</div>
             </div>
             <div class="text-right leading-none">
               <div class="text-lg font-black text-amber-400">ATK <span id="atkDisplay">10</span></div>
@@ -418,20 +447,27 @@
           </div>
         </div>
 
-        <!-- 中央操控區：全自動聲控開關 + 判定模式 + 一鍵模擬測試 -->
+        <!-- 中央操控區：全自動聲控 + 三段自動寬鬆度 + 一鍵模擬 -->
         <div class="lg:col-span-4 bg-slate-900/95 rounded-2xl p-2.5 border border-slate-700 flex flex-col justify-between gap-1.5">
           <div id="autoStatusBanner" class="text-[11px] font-black text-center py-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-300">
             ⚪ 點擊下方啟動「全自動免手動收音」
           </div>
 
           <div class="grid grid-cols-2 gap-1.5">
-            <button id="btnMicToggle" type="button" class="btn-3d py-2 px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow">
+            <button id="btnMicToggle" type="button" class="btn-3d py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow">
               <span id="micDot" class="w-2.5 h-2.5 rounded-full bg-slate-900 inline-block"></span>
               <span id="micBtnLabel">🎙️ 啟動自動收音</span>
             </button>
-            <button id="btnJudgeToggle" type="button" class="btn-3d py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/70 text-amber-200 text-xs font-black truncate">
-              🎯 發音辨識模式
+            <button id="btnJudgeToggle" type="button" class="btn-3d py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/70 text-amber-200 text-xs font-black truncate">
+              🧠 雙引擎發音模式
             </button>
+          </div>
+
+          <!-- 三段自動判定寬鬆度快選 -->
+          <div class="grid grid-cols-3 gap-1">
+            <button type="button" data-strict="precise" class="strict-btn btn-3d py-1 px-1 rounded-lg text-[10px] font-black bg-slate-800 text-slate-300 border border-slate-600">🎯 精準 78%</button>
+            <button type="button" data-strict="standard" class="strict-btn btn-3d py-1 px-1 rounded-lg text-[10px] font-black bg-amber-400 text-slate-950 border border-amber-200">⚖️ 標準 58%</button>
+            <button type="button" data-strict="friendly" class="strict-btn btn-3d py-1 px-1 rounded-lg text-[10px] font-black bg-slate-800 text-slate-300 border border-slate-600">🌱 友善 38%</button>
           </div>
 
           <div id="micNotice" class="hidden text-[10px] font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 rounded-lg px-2 py-1 text-center">
@@ -439,18 +475,18 @@
           </div>
 
           <!-- 免麥克風一鍵模擬測試 -->
-          <div class="bg-slate-950/85 rounded-xl px-2.5 py-1.5 border border-slate-800 space-y-1.5">
-            <div class="flex items-center justify-between text-[11px] font-black">
-              <span class="text-slate-300">🎚️ 模擬音量滑桿</span>
-              <span class="text-amber-300"><span id="simDbText">75</span> dB（ATK <span id="simAtkText">43</span>）</span>
+          <div class="bg-slate-950/85 rounded-xl px-2.5 py-1.5 border border-slate-800 space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-black">
+              <span class="text-slate-300">🎚️ 模擬音量</span>
+              <span class="text-amber-300"><span id="simDbText">78</span> dB（ATK <span id="simAtkText">46</span>）</span>
             </div>
-            <input id="simDbSlider" type="range" min="35" max="95" value="75" class="w-full accent-amber-400 h-2" />
+            <input id="simDbSlider" type="range" min="35" max="95" value="78" class="w-full accent-amber-400 h-1.5" />
             <div class="grid grid-cols-2 gap-1.5">
-              <button id="btnSimHit" type="button" class="btn-3d py-1.5 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black">
-                🧪 自動模擬：命中(跑滿)
+              <button id="btnSimHit" type="button" class="btn-3d py-1 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black">
+                🧪 模擬完美命中(95%)
               </button>
-              <button id="btnSimMiss" type="button" class="btn-3d py-1.5 px-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[11px] font-black">
-                🧪 自動模擬：發音MISS
+              <button id="btnSimMiss" type="button" class="btn-3d py-1 px-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-black">
+                🧪 模擬發音MISS(20%)
               </button>
             </div>
           </div>
@@ -461,7 +497,7 @@
           <div class="flex items-center justify-between">
             <div>
               <div class="text-xs font-black text-amber-300">軌道 B｜🌬️ 肺活量持續 ＝ 蓄力倍率</div>
-              <div class="text-[10px] font-bold text-slate-400">撐滿設定秒數自動觸發 🌈 彩虹大絕 (×2.5)</div>
+              <div class="text-[10px] font-bold text-slate-400">準確度 ≥90% 額外觸發 🌟 完美暴擊 ×1.25</div>
             </div>
             <div class="text-right leading-none">
               <div class="text-lg font-black text-amber-400"><span id="secDisplay">0.0</span> / <span id="targetDurDisplay">2.0</span> 秒</div>
@@ -487,15 +523,15 @@
   <div id="settingsModal" class="modal-hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3" style="z-index: 200;">
     <div class="bg-[#111827] border-2 border-cyan-400/60 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-slate-700 pb-3">
-        <h2 class="text-lg sm:text-xl font-black text-white">⚙️ 自訂發音題目、關卡與收音靈敏度</h2>
+        <h2 class="text-lg sm:text-xl font-black text-white">⚙️ 題庫鎖定、關卡與自動辨識設定</h2>
         <button id="btnCloseSettings" type="button" class="btn-3d w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black">✕</button>
       </div>
 
       <!-- 自訂文字／注音鎖定 -->
       <div class="bg-slate-900 rounded-2xl p-4 border border-amber-400/40 space-y-3">
-        <div class="text-sm font-black text-amber-300">✏️ 輸入任意國字、詞彙或注音（支援模糊比對，如 ㄚ→啊/阿、ㄇㄚ→媽/馬）</div>
+        <div class="text-sm font-black text-amber-300">✏️ 輸入任意國字、詞彙或注音（雙引擎自動計算準確度 0%～100%）</div>
         <div class="flex flex-col sm:flex-row gap-2">
-          <input id="customInput" type="text" placeholder="輸入國字或注音，按 Enter 或點鎖定…" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-600 text-white font-bold focus:outline-none focus:border-cyan-400" />
+          <input id="customInput" type="text" placeholder="例如：啊、爸、你好、ㄇㄚ…" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-600 text-white font-bold focus:outline-none focus:border-cyan-400" />
           <button id="btnLockCustom" type="button" class="btn-3d px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm whitespace-nowrap">
             🔒 鎖定練習
           </button>
@@ -505,7 +541,7 @@
         </div>
 
         <div class="space-y-1.5">
-          <div class="text-xs font-bold text-slate-400">⚡ 內建題庫快選（單音、疊字、生活常用詞，點擊立即鎖定）：</div>
+          <div class="text-xs font-bold text-slate-400">⚡ 內建台灣華語同音詞庫快選（母音、基礎單音、日常短詞）：</div>
           <div id="quickChipsContainer" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div id="customFeedback" class="text-xs font-bold text-cyan-300">目前狀態：隨機出題中</div>
@@ -519,7 +555,7 @@
 
       <!-- 麥克風收音靈敏度 -->
       <div class="space-y-2">
-        <div class="text-sm font-black text-emerald-300">🎚️ 麥克風收音靈敏度（3 段）</div>
+        <div class="text-sm font-black text-emerald-300">🎚️ 麥克風收音增益（3 段）</div>
         <div class="grid grid-cols-3 gap-2">
           <button type="button" data-sens="low" class="sens-btn btn-3d py-2 rounded-xl border border-slate-700 bg-slate-900 text-xs font-black text-slate-300">🛡️ 低（抗噪）</button>
           <button type="button" data-sens="mid" class="sens-btn btn-3d py-2 rounded-xl border-2 border-amber-400 bg-amber-950/60 text-xs font-black text-white">⭐ 中（標準）</button>
@@ -577,26 +613,50 @@
       'use strict';
 
       /* =========================================================
-       * 1. 題庫（單音、疊字、生活常用詞）、模糊比對與 4 大頭目
+       * 1. 台灣華語同音／近音＋注音對照詞庫與 FFT 聲學母音分類
        * ========================================================= */
-      const PRESET_WORDS = ['ㄚ', 'ㄛ', 'ㄜ', 'ㄧ', 'ㄨ', '爸爸', '媽媽', '狗狗', '你好', '謝謝', '喝水', '加油'];
+      const PRON_DICT = {
+        // 基礎母音
+        '啊': { zhuyin: 'ㄚ', homophones: ['啊', '阿', 'ㄚ', '嗄'], near: ['呵', '哈', '嘎', '呀', '啞'], vowelType: 'open', tip: '把嘴巴自然張大念「啊」' },
+        '喔': { zhuyin: 'ㄛ', homophones: ['喔', '哦', '噢', 'ㄛ', '歐'], near: ['偶', '握', '我', '窩', '鵝'], vowelType: 'round', tip: '把嘴唇微微嘟圓念「喔」' },
+        '鵝': { zhuyin: 'ㄜ', homophones: ['鵝', '額', '俄', 'ㄜ', '餓', '呃'], near: ['惡', '喔', '阿', '河'], vowelType: 'open', tip: '放鬆嘴唇、舌頭微向後念「鵝」' },
+        '一': { zhuyin: 'ㄧ', homophones: ['一', '衣', '醫', '依', '椅', '意', '以', '易', '藝', '伊', 'ㄧ', '1'], near: ['咿', '移', '姨', '已', '益'], vowelType: 'front', tip: '把嘴角往兩旁拉開微笑念「一」' },
+        '嗚': { zhuyin: 'ㄨ', homophones: ['嗚', '烏', '屋', '無', '五', '午', '舞', '物', '吳', 'ㄨ', '5'], near: ['霧', '喔', '湖', '呼'], vowelType: 'round', tip: '把嘴唇嘟成小圓孔念「嗚」' },
+        '迂': { zhuyin: 'ㄩ', homophones: ['迂', '魚', '雨', '語', '羽', '玉', '育', '於', '余', 'ㄩ'], near: ['一', '嗚', '女', '綠'], vowelType: 'front', tip: '嘴唇嘟圓但舌尖向前念「迂」' },
 
-      const FUZZY_MAP = {
-        'ㄚ': ['ㄚ', '啊', '阿', '呀', '哈', '呵', '啞'],
-        'ㄛ': ['ㄛ', '喔', '哦', '噢', '歐', '偶', '握'],
-        'ㄜ': ['ㄜ', '鵝', '餓', '額', '俄', '呃', '惡'],
-        'ㄧ': ['ㄧ', '一', '衣', '醫', '依', '椅', '意', '伊', '以', '易', '咿'],
-        'ㄨ': ['ㄨ', '烏', '屋', '五', '午', '舞', '物', '無', '吳', '嗚'],
-        'ㄅㄚ': ['八', '巴', '吧', '爸', '拔', '把', '霸'],
-        'ㄇㄚ': ['媽', '麻', '馬', '罵', '嗎', '瑪'],
-        '爸爸': ['爸', '八', '巴', '吧'],
-        '媽媽': ['媽', '麻', '馬', '嗎'],
-        '狗狗': ['狗', '夠', '購', '構'],
+        // 基礎單音
+        '爸': { zhuyin: 'ㄅㄚ', homophones: ['爸', '巴', '八', '吧', '把', '罷', '霸', 'ㄅㄚ', '8'], near: ['怕', '爬', '帕', '媽', '啊'], vowelType: 'open', tip: '雙唇輕閉再爆開念「爸」' },
+        '媽': { zhuyin: 'ㄇㄚ', homophones: ['媽', '麻', '馬', '罵', '嗎', '瑪', 'ㄇㄚ'], near: ['爸', '巴', '拿', '啊'], vowelType: 'open', tip: '雙唇閉合帶點鼻音念「媽」' },
+        '波': { zhuyin: 'ㄅㄛ', homophones: ['波', '播', '玻', '伯', '博', '剝', 'ㄅㄛ'], near: ['坡', '婆', '破', '喔'], vowelType: 'round', tip: '雙唇閉合爆開並嘟圓念「波」' },
+        '的': { zhuyin: 'ㄉㄜ', homophones: ['的', '得', '德', 'ㄉㄜ'], near: ['特', '呢', '了', '鵝'], vowelType: 'open', tip: '舌尖輕點上排牙齦念「的」' },
+        '哥': { zhuyin: 'ㄍㄜ', homophones: ['哥', '歌', '割', '格', '葛', '個', '各', 'ㄍㄜ'], near: ['科', '喝', '顆', '鵝'], vowelType: 'open', tip: '舌根輕頂軟顎念「哥」' },
+        '喝': { zhuyin: 'ㄏㄜ', homophones: ['喝', '呵', '河', '合', '和', '何', '賀', 'ㄏㄜ'], near: ['哥', '科', '鵝', '哈'], vowelType: 'open', tip: '輕輕哈氣從喉嚨送出念「喝」' },
+
+        // 日常短詞
+        '你好': { homophones: ['你好', '妳好'], near: ['泥好', '尼好', '裡好', '李好', '米好', '你號'], vowelType: 'none', tip: '兩個字清楚分開念「你—好」' },
+        '謝謝': { homophones: ['謝謝'], near: ['謝協', '斜斜', '寫寫', '泄泄', '線線'], vowelType: 'none', tip: '嘴角微微笑念「謝—謝」' },
+        '早安': { homophones: ['早安'], near: ['找安', '造安', '早案', '草安'], vowelType: 'none', tip: '先念「早」再張口念「安」' },
+        '再見': { homophones: ['再見', '在見'], near: ['再建', '在建', '載見', '菜見'], vowelType: 'none', tip: '清楚念出「再—見」' },
+        '吃飯': { homophones: ['吃飯'], near: ['次飯', '赤飯', '吃翻', '吃放', '池飯'], vowelType: 'none', tip: '念「飯」時上牙輕碰下唇' },
+        '喝水': { homophones: ['喝水'], near: ['和誰', '合水', '喝誰', '河水', '喝稅'], vowelType: 'none', tip: '先送氣念「喝」再嘟嘴念「水」' },
+        '幫我': { homophones: ['幫我'], near: ['邦我', '棒我', '旁我', '幫窩'], vowelType: 'none', tip: '雙唇爆開念「幫」再念「我」' },
+        '開心': { homophones: ['開心'], near: ['開新', '開星', '該心', '看心'], vowelType: 'none', tip: '張口念「開」再微笑念「心」' },
+        '加油': { homophones: ['加油'], near: ['家由', '嘉油', '假油', '加有', '家友'], vowelType: 'none', tip: '清楚念出「加—油」' },
+        '好棒': { homophones: ['好棒'], near: ['號棒', '好幫', '好胖', '豪棒'], vowelType: 'none', tip: '先念「好」再用力念「棒」' },
       };
 
-      const SPEAK_ALIAS = {
-        'ㄚ': '阿', 'ㄛ': '喔', 'ㄜ': '鵝', 'ㄧ': '衣', 'ㄨ': '烏',
-        'ㄅㄚ': '爸', 'ㄇㄚ': '媽',
+      const PRESET_WORDS = Object.keys(PRON_DICT);
+
+      // 注音反查表（供自訂輸入注音時自動解析）
+      const ZHUYIN_TO_KEY = {};
+      Object.entries(PRON_DICT).forEach(([k, v]) => {
+        if (v.zhuyin) ZHUYIN_TO_KEY[v.zhuyin] = k;
+      });
+
+      const STRICTNESS_CONFIG = {
+        precise: { label: '🎯 精準 78%', threshold: 78 },
+        standard: { label: '⚖️ 標準 58%', threshold: 58 },
+        friendly: { label: '🌱 友善 38%', threshold: 38 },
       };
 
       const BOSS_STAGES = [
@@ -667,9 +727,9 @@
       </svg>`;
 
       const SENS_MAP = {
-        low: { threshold: 56, boost: 0.8 },
-        mid: { threshold: 46, boost: 1.0 },
-        high: { threshold: 39, boost: 1.3 },
+        low: { baseThreshold: 56, boost: 0.8 },
+        mid: { baseThreshold: 46, boost: 1.0 },
+        high: { baseThreshold: 39, boost: 1.3 },
       };
 
       /* =========================================================
@@ -677,13 +737,15 @@
        * ========================================================= */
       const state = {
         mode: 'single',         // 'single' | 'pvp'
-        judgeMode: 'full',      // 'full' | 'volume'
+        judgeMode: 'full',      // 'full' (雙引擎) | 'volume' (純音量)
+        strictness: 'standard', // 'precise' | 'standard' | 'friendly'
         stageIdx: 0,
         sens: 'mid',
+        calibratedThreshold: null, // 環境底噪校準後的觸發 dB
         muted: false,
-        targetDuration: 2,      // 1 ~ 10 秒整數，預設 2 秒
+        targetDuration: 2,      // 1 ~ 10 秒
 
-        currentWord: 'ㄚ',
+        currentWord: '啊',
         lockedWord: null,
 
         p1MaxHp: 200,
@@ -694,6 +756,7 @@
 
         autoListening: false,
         autoPaused: false,
+        isCalibrating: false,
         isCharging: false,
         silenceMs: 0,
         isSimAutoRunning: false,
@@ -704,7 +767,15 @@
         dbSamples: [],
         sustainSec: 0,
         lastFrameTs: 0,
-        transcript: '',
+
+        // 雙引擎辨識狀態
+        asrBestTranscript: '',
+        asrAlternatives: [],
+        asrScore: 0,
+        fftSamples: [],
+        fftScore: 0,
+        fusedAccuracy: 0,
+        engineSource: '雙引擎待命',
 
         stats: { maxDb: 0, maxSec: 0, hits: 0 },
       };
@@ -716,6 +787,7 @@
       let mediaStream = null;
       let analyser = null;
       let recognition = null;
+      let asrRestartTimer = null;
       let micRaf = null;
       let simRaf = null;
       let chargeBeepTimer = null;
@@ -732,8 +804,13 @@
       let lastShockTs = 0;
 
       /* =========================================================
-       * 4. 工具函式：分貝→ATK、秒數→倍率、音效合成、語音朗讀
+       * 4. 工具函式：分貝→ATK、秒數→倍率、編輯距離、音效合成
        * ========================================================= */
+      function getTriggerThreshold() {
+        if (state.calibratedThreshold !== null) return state.calibratedThreshold;
+        return SENS_MAP[state.sens].baseThreshold;
+      }
+
       function dbToAtk(db) {
         const clamped = Math.max(35, Math.min(95, db));
         return Math.round(10 + ((clamped - 35) / 60) * 50);
@@ -744,6 +821,20 @@
         if (ratio >= 0.85) return 2.5;
         if (ratio >= 0.4) return 1.5;
         return 1.0;
+      }
+
+      function levenshtein(a, b) {
+        if (!a.length) return b.length;
+        if (!b.length) return a.length;
+        const m = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+        for (let j = 0; j <= b.length; j++) m[0][j] = j;
+        for (let i = 1; i <= a.length; i++) {
+          for (let j = 1; j <= b.length; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + cost);
+          }
+        }
+        return m[a.length][b.length];
       }
 
       function getAudioCtx() {
@@ -788,9 +879,9 @@
         playTone(base + Math.min(180, ratio * 180), 0.08, 'sine', 0.05, 0);
       }
 
-      function sfxHit(isUlt) {
-        if (isUlt) {
-          [523, 659, 784, 1046, 1318].forEach((f, i) => playTone(f, 0.22, 'sawtooth', 0.09, i * 0.06));
+      function sfxHit(style) {
+        if (style === 'crit' || style === 'ult') {
+          [523, 659, 784, 1046, 1318].forEach((f, i) => playTone(f, 0.22, 'sawtooth', 0.09, i * 0.055));
         } else {
           playTone(420, 0.12, 'triangle', 0.12, 0);
           playTone(720, 0.16, 'sine', 0.11, 0.09);
@@ -814,16 +905,189 @@
       }
 
       /* =========================================================
-       * 5. 目標秒數設定器 (1～10 秒) 立即生效
+       * 5. 引擎 A（加強版 ASR 多候選評分）與 引擎 B（FFT 聲學共振峰）
+       * ========================================================= */
+      function resolveDictEntry(word) {
+        if (PRON_DICT[word]) return { key: word, entry: PRON_DICT[word] };
+        if (ZHUYIN_TO_KEY[word]) {
+          const k = ZHUYIN_TO_KEY[word];
+          return { key: k, entry: PRON_DICT[k] };
+        }
+        return { key: word, entry: null };
+      }
+
+      // 引擎 A：對單一候選字串計分 (0 ~ 100)
+      function scoreSingleCandidate(target, candidate) {
+        const clean = (candidate || '').replace(/[\s，。！？、,.!?]/g, '');
+        if (!clean) return 0;
+
+        const { key, entry } = resolveDictEntry(target);
+
+        // 1. 完整包含目標字詞
+        if (clean.includes(target) || clean.includes(key)) return 100;
+
+        // 2. 內建詞庫同音／近音比對
+        if (entry) {
+          for (const h of entry.homophones) {
+            if (clean.includes(h)) return 95;
+          }
+          for (const n of entry.near) {
+            if (clean.includes(n)) return 70;
+          }
+        }
+
+        // 3. 自訂詞彙拆解字元比對（含單字同音查表）+ 編輯距離
+        const targetChars = [...key];
+        let charScoreSum = 0;
+        for (const tc of targetChars) {
+          if (clean.includes(tc)) {
+            charScoreSum += 100;
+          } else if (PRON_DICT[tc]) {
+            const sub = PRON_DICT[tc];
+            if (sub.homophones.some((h) => clean.includes(h))) charScoreSum += 92;
+            else if (sub.near.some((n) => clean.includes(n))) charScoreSum += 65;
+          }
+        }
+        const overlapScore = targetChars.length ? Math.round(charScoreSum / targetChars.length) : 0;
+
+        const dist = levenshtein(key, clean.slice(0, Math.max(key.length + 2, 4)));
+        const maxLen = Math.max(key.length, Math.min(clean.length, key.length + 2));
+        const editScore = maxLen > 0 ? Math.max(0, Math.round((1 - dist / maxLen) * 100)) : 0;
+
+        return Math.max(overlapScore, editScore);
+      }
+
+      // 引擎 A：從 5 個候選結果中取最高分
+      function evaluateAsrAlternatives(target, alternatives) {
+        if (!alternatives || alternatives.length === 0) return { score: 0, bestText: '' };
+        let bestScore = 0;
+        let bestText = alternatives[0] || '';
+        for (const cand of alternatives) {
+          const s = scoreSingleCandidate(target, cand);
+          if (s > bestScore) {
+            bestScore = s;
+            bestText = cand;
+          }
+        }
+        return { score: bestScore, bestText };
+      }
+
+      // 引擎 B：Web Audio API FFT 聲學共振峰輔助分析
+      function analyzeFftFormant(target) {
+        if (!analyser || !audioCtx) return 0;
+        const { entry } = resolveDictEntry(target);
+        const vowelType = entry ? entry.vowelType : 'none';
+        if (vowelType === 'none') return 0;
+
+        const freqData = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(freqData);
+        const binHz = audioCtx.sampleRate / analyser.fftSize;
+
+        let lowSum = 0, lowCnt = 0;
+        let midSum = 0, midCnt = 0;
+        let highSum = 0, highCnt = 0;
+        let weightedFreq = 0, totalMag = 0;
+
+        for (let i = 1; i < freqData.length; i++) {
+          const hz = i * binHz;
+          const mag = freqData[i];
+          if (hz >= 250 && hz <= 850) { lowSum += mag; lowCnt++; }
+          else if (hz > 850 && hz <= 2100) { midSum += mag; midCnt++; }
+          else if (hz > 2100 && hz <= 3800) { highSum += mag; highCnt++; }
+
+          if (hz >= 200 && hz <= 4000) {
+            weightedFreq += hz * mag;
+            totalMag += mag;
+          }
+        }
+
+        if (totalMag < 120) return 0;
+        const lowAvg = lowCnt ? lowSum / lowCnt : 0;
+        const midAvg = midCnt ? midSum / midCnt : 0;
+        const highAvg = highCnt ? highSum / highCnt : 0;
+        const centroid = weightedFreq / totalMag;
+
+        let score = 45;
+        if (vowelType === 'open') {
+          // 開口音（啊/鵝/爸/媽）：低頻與中頻能量飽滿，質心約 750–1600 Hz
+          const ratio = midAvg / Math.max(1, lowAvg);
+          if (centroid >= 700 && centroid <= 1700 && ratio >= 0.45 && ratio <= 1.55) score = 88;
+          else if (centroid >= 550 && centroid <= 1950) score = 72;
+          else score = 50;
+        } else if (vowelType === 'round') {
+          // 圓唇音（喔/嗚/波）：低頻主導，高頻能量低，質心 < 950 Hz
+          if (lowAvg > midAvg * 1.15 && centroid < 980 && highAvg < lowAvg * 0.45) score = 88;
+          else if (centroid < 1150) score = 70;
+          else score = 46;
+        } else if (vowelType === 'front') {
+          // 高前母音（一/迂）：高頻共振明顯或質心偏高 (> 1250 Hz)
+          if (highAvg > midAvg * 0.42 || centroid > 1280) score = 88;
+          else if (centroid > 1050) score = 70;
+          else score = 48;
+        }
+        return score;
+      }
+
+      // 雙引擎融合計算並更新 HUD
+      function updateDualEngineFusion() {
+        if (state.judgeMode === 'volume') {
+          state.fusedAccuracy = 100;
+          state.engineSource = '純音量模式';
+          updateAccuracyHud(100, state.engineSource);
+          return;
+        }
+
+        const hasAsr = state.asrBestTranscript.length > 0;
+        const hasFft = state.fftScore > 0;
+
+        if (hasAsr && hasFft) {
+          // 長音時若 ASR 漏辨或低分，FFT 共振峰給予拉抬融合
+          const weighted = Math.round(state.asrScore * 0.7 + state.fftScore * 0.3);
+          state.fusedAccuracy = state.sustainSec >= 1.2 ? Math.max(weighted, Math.round(state.fftScore * 0.92)) : Math.max(state.asrScore, weighted);
+          state.engineSource = '雙引擎融合';
+        } else if (hasAsr) {
+          state.fusedAccuracy = state.asrScore;
+          state.engineSource = 'ASR 語音';
+        } else if (hasFft) {
+          state.fusedAccuracy = state.fftScore;
+          state.engineSource = 'FFT 共振峰';
+        } else {
+          state.fusedAccuracy = 0;
+          state.engineSource = '雙引擎待命';
+        }
+
+        updateAccuracyHud(state.fusedAccuracy, state.engineSource);
+      }
+
+      function updateAccuracyHud(acc, sourceLabel) {
+        const clamped = Math.max(0, Math.min(100, Math.round(acc)));
+        $('accPercentText').textContent = `${clamped}%`;
+        const bar = $('accBar');
+        bar.style.width = `${clamped}%`;
+
+        // 紅 → 橘 → 綠 → 金
+        if (clamped >= 90) bar.className = 'h-full rounded-full transition-all duration-150 bg-gradient-to-r from-amber-300 to-yellow-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]';
+        else if (clamped >= STRICTNESS_CONFIG[state.strictness].threshold) bar.className = 'h-full rounded-full transition-all duration-150 bg-emerald-400';
+        else if (clamped >= 30) bar.className = 'h-full rounded-full transition-all duration-150 bg-orange-400';
+        else bar.className = 'h-full rounded-full transition-all duration-150 bg-rose-500';
+
+        const badge = $('engineSourceBadge');
+        badge.textContent = sourceLabel;
+        if (sourceLabel === '雙引擎融合') badge.className = 'px-2 py-0.5 rounded-full bg-purple-500/30 border border-purple-400 text-purple-200 text-[10px] font-black';
+        else if (sourceLabel === 'ASR 語音') badge.className = 'px-2 py-0.5 rounded-full bg-cyan-500/30 border border-cyan-400 text-cyan-200 text-[10px] font-black';
+        else if (sourceLabel === 'FFT 共振峰') badge.className = 'px-2 py-0.5 rounded-full bg-amber-500/30 border border-amber-400 text-amber-200 text-[10px] font-black';
+        else badge.className = 'px-2 py-0.5 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-[10px] font-black';
+      }
+
+      /* =========================================================
+       * 6. 目標秒數設定器 (1～10 秒) 與寬鬆度切換
        * ========================================================= */
       function setTargetDuration(newSec, withSound = true) {
         const clamped = Math.max(1, Math.min(10, Math.round(Number(newSec) || 2)));
         state.targetDuration = clamped;
-
         $('headerDurValue').textContent = String(clamped);
         $('targetDurDisplay').textContent = clamped.toFixed(1);
 
-        // 高亮對應快選按鈕
         document.querySelectorAll('.dur-btn').forEach((btn) => {
           const isActive = Number(btn.dataset.dur) === clamped;
           btn.className = isActive
@@ -831,16 +1095,24 @@
             : 'dur-btn btn-3d px-2 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-200 border border-slate-600 hover:bg-slate-700';
         });
 
-        // 同步更新目前進度條比例
-        if (state.sustainSec > 0) {
-          stepChargeUI(state.liveDb);
-        }
+        if (state.sustainSec > 0) stepChargeUI(state.liveDb);
         updateAutoStatusUI();
         if (withSound) sfxClickConfirm();
       }
 
+      function setStrictness(level, withSound = true) {
+        state.strictness = level;
+        document.querySelectorAll('.strict-btn').forEach((btn) => {
+          const active = btn.dataset.strict === level;
+          btn.className = active
+            ? 'strict-btn btn-3d py-1 px-1 rounded-lg text-[10px] font-black bg-amber-400 text-slate-950 border border-amber-200'
+            : 'strict-btn btn-3d py-1 px-1 rounded-lg text-[10px] font-black bg-slate-800 text-slate-300 border border-slate-600 hover:bg-slate-700';
+        });
+        if (withSound) sfxClickConfirm();
+      }
+
       /* =========================================================
-       * 6. 角色正後方 3 階段集氣光環 Canvas (依 targetDuration 等比縮放)
+       * 7. 角色正後方 3 階段集氣光環 Canvas & 攻擊雷射 Canvas
        * ========================================================= */
       function resizeCanvases() {
         const rect = $('arenaStage').getBoundingClientRect();
@@ -869,13 +1141,12 @@
         }
 
         const cx = state.turn === 1 ? w * 0.25 : w * 0.75;
-        const cy = h * 0.52;
+        const cy = h * 0.5;
         const ratio = state.sustainSec / Math.max(1, state.targetDuration);
         const dbNorm = Math.max(0, Math.min(1, (state.liveDb - 35) / 60));
         const now = performance.now();
 
         if (charging) {
-          // 階段一 (0%~40%)、階段二 (40%~85%)、階段三 (85%~100%)
           let tier = 1;
           let radius = 38 + dbNorm * 22;
           if (ratio >= 0.85) {
@@ -894,7 +1165,6 @@
           const colorMain = `hsl(${hue}, 96%, 60%)`;
           const colorSoft = `hsla(${hue}, 96%, 60%, 0.35)`;
 
-          // 1. 中心能量球發光
           const grad = auraCtx.createRadialGradient(cx, cy, 4, cx, cy, radius * 1.45);
           grad.addColorStop(0, 'rgba(255,255,255,0.95)');
           grad.addColorStop(0.35, colorMain);
@@ -905,7 +1175,6 @@
           auraCtx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
           auraCtx.fill();
 
-          // 2. 旋轉能量環（階段一單環、階段二雙環、階段三三環）
           const ringCount = tier === 3 ? 3 : tier === 2 ? 2 : 1;
           for (let r = 0; r < ringCount; r++) {
             auraCtx.save();
@@ -920,7 +1189,6 @@
             auraCtx.restore();
           }
 
-          // 3. 氣流吸入粒子
           if (suctionParticles.length < (tier === 3 ? 30 : 16)) {
             const ang = Math.random() * Math.PI * 2;
             const dist = radius * 1.65 + Math.random() * 55;
@@ -932,13 +1200,11 @@
             });
           }
 
-          // 4. 階段二以上衝擊波紋
           if (tier >= 2 && now - lastShockTs > (tier === 3 ? 260 : 480)) {
             lastShockTs = now;
             shockwaves.push({ x: cx, y: cy, r: radius * 0.75, alpha: 0.85, color: colorMain });
           }
 
-          // 5. 階段二高壓電弧 & 階段三霓虹閃電
           if (tier >= 2) {
             const bolts = tier === 3 ? 6 : 2;
             for (let b = 0; b < bolts; b++) {
@@ -956,7 +1222,6 @@
           }
         }
 
-        // 更新吸入粒子
         for (let i = suctionParticles.length - 1; i >= 0; i--) {
           const p = suctionParticles[i];
           p.x += (cx - p.x) * 0.14;
@@ -968,15 +1233,11 @@
           if (Math.hypot(cx - p.x, cy - p.y) < 16) suctionParticles.splice(i, 1);
         }
 
-        // 更新衝擊波紋
         for (let i = shockwaves.length - 1; i >= 0; i--) {
           const sw = shockwaves[i];
           sw.r += 4.5;
           sw.alpha -= 0.035;
-          if (sw.alpha <= 0) {
-            shockwaves.splice(i, 1);
-            continue;
-          }
+          if (sw.alpha <= 0) { shockwaves.splice(i, 1); continue; }
           auraCtx.strokeStyle = sw.color;
           auraCtx.globalAlpha = sw.alpha;
           auraCtx.lineWidth = 3;
@@ -989,16 +1250,13 @@
         requestAnimationFrame(renderAuraFrame);
       }
 
-      /* =========================================================
-       * 7. 攻擊動畫 Canvas（命中雷射／彩虹大絕 / MISS 偏斜煙霧）
-       * ========================================================= */
       function fireAttackCanvas(fromLeft, style, onDone) {
         const w = fxCanvas.width;
         const h = fxCanvas.height;
         const startX = fromLeft ? w * 0.25 : w * 0.75;
         const endX = fromLeft ? w * 0.75 : w * 0.25;
-        const startY = h * 0.52;
-        const endY = style === 'miss' ? h * 0.18 : h * 0.52;
+        const startY = h * 0.5;
+        const endY = style === 'miss' ? h * 0.16 : h * 0.5;
 
         let t = 0;
         const particles = [];
@@ -1008,33 +1266,32 @@
           fxCtx.clearRect(0, 0, w, h);
 
           if (t < 1) {
-            t += style === 'ult' ? 0.065 : 0.08;
+            t += (style === 'ult' || style === 'crit') ? 0.065 : 0.08;
             const x = startX + (endX - startX) * t;
             const y = startY + (endY - startY) * t - (style === 'miss' ? Math.sin(t * Math.PI) * 36 : 0);
 
             if (style === 'miss') {
-              // 偏斜消散煙霧球
               fxCtx.fillStyle = 'rgba(148, 163, 184, 0.7)';
               fxCtx.beginPath();
               fxCtx.arc(x, y, 16 * (1 - t * 0.4), 0, Math.PI * 2);
               fxCtx.fill();
             } else {
-              // 雷射光束與核心能量球
               const beamGrad = fxCtx.createLinearGradient(startX, startY, x, y);
               if (style === 'ult') {
                 beamGrad.addColorStop(0, '#f43f5e');
                 beamGrad.addColorStop(0.35, '#fbbf24');
                 beamGrad.addColorStop(0.7, '#22d3ee');
                 beamGrad.addColorStop(1, '#ffffff');
-              } else if (style === 'gold') {
+              } else if (style === 'crit' || style === 'gold') {
                 beamGrad.addColorStop(0, '#f59e0b');
-                beamGrad.addColorStop(1, '#fef08a');
+                beamGrad.addColorStop(0.6, '#fde047');
+                beamGrad.addColorStop(1, '#ffffff');
               } else {
                 beamGrad.addColorStop(0, '#0ea5e9');
                 beamGrad.addColorStop(1, '#67e8f9');
               }
               fxCtx.strokeStyle = beamGrad;
-              fxCtx.lineWidth = style === 'ult' ? 24 : style === 'gold' ? 14 : 9;
+              fxCtx.lineWidth = (style === 'ult' || style === 'crit') ? 24 : style === 'gold' ? 14 : 9;
               fxCtx.lineCap = 'round';
               fxCtx.beginPath();
               fxCtx.moveTo(startX, startY);
@@ -1043,22 +1300,22 @@
 
               fxCtx.fillStyle = '#ffffff';
               fxCtx.beginPath();
-              fxCtx.arc(x, y, style === 'ult' ? 22 : 13, 0, Math.PI * 2);
+              fxCtx.arc(x, y, (style === 'ult' || style === 'crit') ? 22 : 13, 0, Math.PI * 2);
               fxCtx.fill();
             }
           } else {
             if (!exploded) {
               exploded = true;
-              const count = style === 'ult' ? 42 : style === 'miss' ? 14 : 24;
+              const count = (style === 'ult' || style === 'crit') ? 46 : style === 'miss' ? 14 : 24;
               for (let i = 0; i < count; i++) {
                 const a = Math.random() * Math.PI * 2;
-                const sp = 2 + Math.random() * (style === 'ult' ? 9 : 5.5);
+                const sp = 2 + Math.random() * ((style === 'ult' || style === 'crit') ? 9.5 : 5.5);
                 particles.push({
                   x: endX, y: endY,
                   vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
                   r: 3 + Math.random() * 5,
                   alpha: 1,
-                  color: style === 'miss' ? '#94a3b8' : style === 'ult' ? `hsl(${Math.random() * 360}, 100%, 65%)` : '#fbbf24',
+                  color: style === 'miss' ? '#94a3b8' : style === 'crit' ? '#fde047' : style === 'ult' ? `hsl(${Math.random() * 360}, 100%, 65%)` : '#38bdf8',
                 });
               }
               if (onDone) onDone();
@@ -1090,27 +1347,139 @@
       }
 
       /* =========================================================
-       * 8. 發音比對（繁體中文與注音模糊容錯）
+       * 8. 環境底噪校準（1.5 秒）與全自動聲控 + ASR 保活機制
        * ========================================================= */
-      function isPronunciationCorrect(target, heard) {
-        if (state.judgeMode !== 'full') return true;
-        const clean = (heard || '').replace(/[\s，。！？、,.!?]/g, '');
-        if (!clean) return false;
-        if (clean.includes(target)) return true;
+      async function ensureMicReady() {
+        if (mediaStream && analyser) return true;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          $('micNotice').classList.remove('hidden');
+          return false;
+        }
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const ctx = getAudioCtx();
+          if (!ctx) return false;
+          const src = ctx.createMediaStreamSource(mediaStream);
+          analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          src.connect(analyser);
+          $('micNotice').classList.add('hidden');
+          return true;
+        } catch (e) {
+          $('micNotice').classList.remove('hidden');
+          return false;
+        }
+      }
 
-        if (FUZZY_MAP[target]) {
-          for (const alt of FUZZY_MAP[target]) {
-            if (clean.includes(alt)) return true;
+      async function calibrateAmbientNoise() {
+        if (state.isCalibrating) return;
+        const ok = await ensureMicReady();
+        if (!ok) return;
+
+        state.isCalibrating = true;
+        if (state.isCharging) finishAutoCharge(true);
+        const btn = $('btnCalibrate');
+        btn.textContent = '🔧 校準中 1.5s…';
+        $('pbsBannerText').textContent = '🤫 請保持現場安靜 1.5 秒，正在自動量測環境背景底噪…';
+
+        const samples = [];
+        const startTs = performance.now();
+
+        const sampleLoop = () => {
+          const elapsed = performance.now() - startTs;
+          const arr = new Uint8Array(analyser.fftSize);
+          analyser.getByteTimeDomainData(arr);
+          let sum = 0;
+          for (let i = 0; i < arr.length; i++) {
+            const v = (arr[i] - 128) / 128;
+            sum += v * v;
           }
+          const rms = Math.sqrt(sum / arr.length);
+          const db = Math.min(95, Math.max(30, Math.round(35 + Math.pow(rms * SENS_MAP[state.sens].boost, 0.55) * 78)));
+          samples.push(db);
+
+          if (elapsed < 1500) {
+            btn.textContent = `🔧 校準中 ${((1500 - elapsed) / 1000).toFixed(1)}s`;
+            requestAnimationFrame(sampleLoop);
+          } else {
+            const avg = samples.reduce((a, b) => a + b, 0) / Math.max(1, samples.length);
+            const newThresh = Math.min(72, Math.max(40, Math.round(avg + 8)));
+            state.calibratedThreshold = newThresh;
+            state.isCalibrating = false;
+            btn.textContent = '🔧 環境底噪校準';
+            $('thresholdInfo').textContent = `${newThresh} dB（已校準）`;
+            $('pbsBannerText').textContent = `✅ 底噪校準完成！現場背景約 ${Math.round(avg)} dB，已自動設定最佳觸發門檻為 ${newThresh} dB。`;
+            sfxClickConfirm();
+          }
+        };
+        sampleLoop();
+      }
+
+      // 引擎 A：加強版 Web Speech API（maxAlternatives = 5 + 自動保活重啟）
+      function startSpeechRecKeepalive() {
+        if (state.judgeMode !== 'full') return;
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) return;
+        clearTimeout(asrRestartTimer);
+
+        if (recognition) {
+          try { recognition.onend = null; recognition.stop(); } catch (e) {}
         }
-        for (const ch of target) {
-          if (clean.includes(ch)) return true;
+
+        try {
+          recognition = new SR();
+          recognition.lang = 'zh-TW';
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.maxAlternatives = 5;
+
+          recognition.onresult = (e) => {
+            if (!state.isCharging) return;
+            const latest = e.results[e.results.length - 1];
+            const alts = [];
+            for (let i = 0; i < latest.length; i++) {
+              const t = (latest[i].transcript || '').trim();
+              if (t) alts.push(t);
+            }
+            if (alts.length === 0) return;
+
+            state.asrAlternatives = alts;
+            const res = evaluateAsrAlternatives(state.currentWord, alts);
+            if (res.score >= state.asrScore || !state.asrBestTranscript) {
+              state.asrScore = res.score;
+              state.asrBestTranscript = res.bestText;
+            }
+            $('liveHeardText').textContent = state.asrBestTranscript || alts[0];
+            $('liveCandidatesText').textContent = alts.length > 1 ? `（候選：${alts.slice(0, 3).join(' / ')}）` : '';
+            updateDualEngineFusion();
+          };
+
+          recognition.onerror = () => {};
+
+          // 自動保活：只要處於自動監聽且未暫停，逾時斷開後自動平滑重啟
+          recognition.onend = () => {
+            if (state.autoListening && !state.autoPaused && state.judgeMode === 'full') {
+              clearTimeout(asrRestartTimer);
+              asrRestartTimer = setTimeout(() => {
+                if (state.autoListening && !state.autoPaused) startSpeechRecKeepalive();
+              }, 260);
+            }
+          };
+
+          recognition.start();
+        } catch (e) {}
+      }
+
+      function stopSpeechRecKeepalive() {
+        clearTimeout(asrRestartTimer);
+        if (recognition) {
+          try { recognition.onend = null; recognition.onresult = null; recognition.stop(); } catch (e) {}
+          recognition = null;
         }
-        return false;
       }
 
       /* =========================================================
-       * 9. UI 狀態同步與關卡載入
+       * 9. UI 同步、集氣流程與模擬測試
        * ========================================================= */
       function updateHpUI() {
         $('p1HpText').textContent = `${state.p1Hp} / ${state.p1MaxHp}`;
@@ -1147,6 +1516,14 @@
 
       function resetMeters() {
         state.sustainSec = 0;
+        state.asrBestTranscript = '';
+        state.asrAlternatives = [];
+        state.asrScore = 0;
+        state.fftSamples = [];
+        state.fftScore = 0;
+        state.fusedAccuracy = 0;
+        state.engineSource = state.judgeMode === 'volume' ? '純音量模式' : '雙引擎待命';
+
         $('dbDisplay').textContent = '35';
         $('atkDisplay').textContent = '10';
         $('dbBar').style.width = '8%';
@@ -1157,7 +1534,9 @@
         $('secBar').className = 'h-full rounded-full transition-all duration-75 bg-gradient-to-r from-cyan-400 to-amber-400';
         $('p1StageBadge').classList.add('hidden');
         $('p2StageBadge').classList.add('hidden');
-        $('liveHeardText').textContent = state.judgeMode === 'full' ? '等待發聲…' : '（純音量練習模式）';
+        $('liveHeardText').textContent = state.judgeMode === 'full' ? '等待發聲…' : '（純音量模式）';
+        $('liveCandidatesText').textContent = '';
+        updateAccuracyHud(state.judgeMode === 'volume' ? 100 : 0, state.engineSource);
       }
 
       function updateAutoStatusUI() {
@@ -1191,7 +1570,7 @@
           dot.className = 'w-2.5 h-2.5 rounded-full bg-indigo-300 inline-block';
           label.textContent = '⏸️ 暫停收音';
         } else {
-          banner.textContent = `🟢 自動待命監聽中（直接開口撐滿 ${state.targetDuration} 秒！）`;
+          banner.textContent = `🟢 自動待命監聽中（開口撐滿 ${state.targetDuration} 秒自動判讀！）`;
           banner.className = 'text-[11px] font-black text-center py-1 px-2 rounded-lg bg-emerald-950/80 border border-emerald-400 text-emerald-200';
           btn.classList.remove('mic-recording');
           dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-300 inline-block';
@@ -1199,44 +1578,6 @@
         }
       }
 
-      function loadMatch() {
-        $('victoryModal').classList.add('modal-hidden');
-        state.isBusy = false;
-        state.isSimAutoRunning = false;
-        if (state.isCharging) finishAutoCharge(true);
-        state.turn = 1;
-        state.p1MaxHp = 200;
-        state.p1Hp = 200;
-        state.stats = { maxDb: 0, maxSec: 0, hits: 0 };
-
-        if (state.mode === 'single') {
-          const boss = BOSS_STAGES[state.stageIdx];
-          state.p2MaxHp = boss.hp;
-          state.p2Hp = boss.hp;
-          $('p2NameText').textContent = boss.name;
-          $('p2SvgSlot').innerHTML = boss.svg;
-          $('headerStageText').textContent = `🏆 單人闖關・第 ${boss.id} / 4 關`;
-          $('btnModeToggle').textContent = '🎮 單人闖關';
-        } else {
-          state.p2MaxHp = 200;
-          state.p2Hp = 200;
-          $('p2NameText').textContent = '🐰 活力小兔 (2P)';
-          $('p2SvgSlot').innerHTML = P2_SVG;
-          $('headerStageText').textContent = '🤝 雙人輪流對戰模式';
-          $('btnModeToggle').textContent = '🤝 雙人對戰';
-        }
-
-        updateHpUI();
-        updateTurnUI();
-        pickWord();
-        resetMeters();
-        updateAutoStatusUI();
-        resizeCanvases();
-      }
-
-      /* =========================================================
-       * 10. 全自動聲控與一鍵模擬集氣
-       * ========================================================= */
       function stepChargeUI(db) {
         const atk = dbToAtk(db);
         const mult = secToMult(state.sustainSec);
@@ -1264,34 +1605,6 @@
         }
       }
 
-      function startSpeechRec() {
-        if (state.judgeMode !== 'full') return;
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) return;
-        try {
-          if (recognition) { try { recognition.stop(); } catch (e) {} }
-          recognition = new SR();
-          recognition.lang = 'zh-TW';
-          recognition.interimResults = true;
-          recognition.continuous = true;
-          recognition.onresult = (e) => {
-            let t = '';
-            for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
-            state.transcript = t.trim();
-            $('liveHeardText').textContent = state.transcript || '聆聽中…';
-          };
-          recognition.onerror = () => {};
-          recognition.start();
-        } catch (e) {}
-      }
-
-      function stopSpeechRec() {
-        if (recognition) {
-          try { recognition.onresult = null; recognition.stop(); } catch (e) {}
-          recognition = null;
-        }
-      }
-
       function beginAutoCharge(initialDb) {
         state.isCharging = true;
         state.silenceMs = 0;
@@ -1299,14 +1612,20 @@
         state.maxDb = initialDb;
         state.dbSamples = [initialDb];
         state.sustainSec = 0;
-        state.transcript = '';
-        $('liveHeardText').textContent = state.judgeMode === 'full' ? '聆聽中…' : '（純音量練習模式）';
+        state.asrBestTranscript = '';
+        state.asrAlternatives = [];
+        state.asrScore = 0;
+        state.fftSamples = [];
+        state.fftScore = 0;
+        state.fusedAccuracy = 0;
+
+        $('liveHeardText').textContent = state.judgeMode === 'full' ? '聆聽分析中…' : '（純音量模式）';
+        $('liveCandidatesText').textContent = '';
 
         const charEl = state.turn === 1 ? $('p1Svg') : $('p2SvgSlot');
         charEl.classList.remove('anim-idle');
         charEl.classList.add('anim-charge');
 
-        startSpeechRec();
         startAuraLoop();
         updateAutoStatusUI();
       }
@@ -1315,7 +1634,6 @@
         if (!state.isCharging) return;
         state.isCharging = false;
         state.silenceMs = 0;
-        stopSpeechRec();
 
         $('p1Svg').classList.remove('anim-charge');
         $('p1Svg').classList.add('anim-idle');
@@ -1326,24 +1644,106 @@
         updateAutoStatusUI();
 
         if (!cancelOnly) {
+          updateDualEngineFusion();
           const avgDb = state.dbSamples.length ? state.dbSamples.reduce((a, b) => a + b, 0) / state.dbSamples.length : state.maxDb;
-          resolveAttack(state.maxDb, avgDb, state.sustainSec, state.transcript, false);
+          resolveAttack(state.maxDb, avgDb, state.sustainSec, state.fusedAccuracy, state.asrBestTranscript, false);
         }
       }
 
-      function runAutoSim(forceHit) {
+      async function toggleMicrophone() {
+        if (state.autoListening) {
+          state.autoPaused = !state.autoPaused;
+          if (state.autoPaused) {
+            if (state.isCharging) finishAutoCharge(true);
+            stopSpeechRecKeepalive();
+          } else {
+            startSpeechRecKeepalive();
+          }
+          updateAutoStatusUI();
+          return;
+        }
+
+        const ok = await ensureMicReady();
+        if (!ok) return;
+
+        state.autoListening = true;
+        state.autoPaused = false;
+        state.lastFrameTs = performance.now();
+        updateAutoStatusUI();
+        startSpeechRecKeepalive();
+
+        const autoMicLoop = () => {
+          if (!state.autoListening || !analyser) return;
+          const now = performance.now();
+          const dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
+          state.lastFrameTs = now;
+
+          if (!state.isCalibrating) {
+            const arr = new Uint8Array(analyser.fftSize);
+            analyser.getByteTimeDomainData(arr);
+            let sum = 0;
+            for (let i = 0; i < arr.length; i++) {
+              const v = (arr[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / arr.length);
+            const db = Math.min(95, Math.max(35, Math.round(35 + Math.pow(rms * SENS_MAP[state.sens].boost, 0.55) * 78)));
+            const thresh = getTriggerThreshold();
+
+            if (!state.autoPaused && !state.isBusy && !state.isSimAutoRunning) {
+              $('dbDisplay').textContent = db;
+              $('atkDisplay').textContent = dbToAtk(db);
+              $('dbBar').style.width = `${Math.min(100, Math.max(8, ((db - 35) / 60) * 100))}%`;
+
+              if (!state.isCharging) {
+                if (db >= thresh) beginAutoCharge(db);
+              } else {
+                state.liveDb = db;
+                if (db >= thresh) {
+                  state.silenceMs = 0;
+                  state.dbSamples.push(db);
+                  if (db > state.maxDb) state.maxDb = db;
+                  state.sustainSec = Math.min(state.targetDuration, state.sustainSec + dt);
+
+                  // 引擎 B：即時 FFT 聲學共振峰採樣
+                  const fftFrameScore = analyzeFftFormant(state.currentWord);
+                  if (fftFrameScore > 0) {
+                    state.fftSamples.push(fftFrameScore);
+                    const avgFft = state.fftSamples.reduce((a, b) => a + b, 0) / state.fftSamples.length;
+                    state.fftScore = Math.round(avgFft);
+                    updateDualEngineFusion();
+                  }
+                } else {
+                  state.silenceMs += dt * 1000;
+                }
+                stepChargeUI(db);
+
+                if (state.sustainSec >= state.targetDuration || state.silenceMs >= 600) {
+                  finishAutoCharge(false);
+                }
+              }
+            }
+          }
+          micRaf = requestAnimationFrame(autoMicLoop);
+        };
+        autoMicLoop();
+      }
+
+      // 免麥克風一鍵自動模擬（模擬完美命中 95% 或 發音 MISS 20%）
+      function runAutoSim(targetAcc) {
         if (state.isBusy || state.isSimAutoRunning) return;
         if (state.isCharging) finishAutoCharge(true);
 
         state.isSimAutoRunning = true;
         state.lastFrameTs = performance.now();
-        const baseDb = Number($('simDbSlider').value) || 75;
+        const baseDb = Number($('simDbSlider').value) || 78;
         state.liveDb = baseDb;
         state.maxDb = baseDb;
         state.dbSamples = [];
         state.sustainSec = 0;
-        state.transcript = forceHit ? state.currentWord : '唔嗯';
-        $('liveHeardText').textContent = state.transcript;
+        const simHeard = targetAcc >= 90 ? state.currentWord : '唔嗯';
+        $('liveHeardText').textContent = simHeard;
+        $('liveCandidatesText').textContent = targetAcc >= 90 ? `（候選：${state.currentWord}）` : '（候選：唔嗯 / 嗯）';
 
         const charEl = state.turn === 1 ? $('p1Svg') : $('p2SvgSlot');
         charEl.classList.remove('anim-idle');
@@ -1359,12 +1759,16 @@
           const dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
           state.lastFrameTs = now;
 
-          const sliderDb = Number($('simDbSlider').value) || 75;
+          const sliderDb = Number($('simDbSlider').value) || 78;
           const jitterDb = Math.max(35, Math.min(95, Math.round(sliderDb + Math.sin(now / 120) * 2)));
           state.liveDb = jitterDb;
           state.dbSamples.push(jitterDb);
           if (jitterDb > state.maxDb) state.maxDb = jitterDb;
           state.sustainSec = Math.min(state.targetDuration, state.sustainSec + dt);
+
+          const progress = state.sustainSec / Math.max(1, state.targetDuration);
+          const liveAcc = Math.round(targetAcc * Math.min(1, progress * 1.15));
+          updateAccuracyHud(liveAcc, '雙引擎融合');
           stepChargeUI(jitterDb);
 
           if (state.sustainSec >= state.targetDuration) {
@@ -1377,7 +1781,7 @@
             $('p1StageBadge').classList.add('hidden');
             $('p2StageBadge').classList.add('hidden');
             const avgDb = state.dbSamples.length ? state.dbSamples.reduce((a, b) => a + b, 0) / state.dbSamples.length : jitterDb;
-            resolveAttack(state.maxDb, avgDb, state.sustainSec, state.transcript, false);
+            resolveAttack(state.maxDb, avgDb, state.sustainSec, targetAcc, simHeard, false);
             return;
           }
           simRaf = requestAnimationFrame(tick);
@@ -1385,94 +1789,11 @@
         tick();
       }
 
-      async function toggleMicrophone() {
-        if (state.autoListening) {
-          state.autoPaused = !state.autoPaused;
-          if (state.autoPaused && state.isCharging) finishAutoCharge(true);
-          updateAutoStatusUI();
-          return;
-        }
-
-        try {
-          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            $('micNotice').classList.remove('hidden');
-            return;
-          }
-          if (!mediaStream) {
-            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          }
-          const ctx = getAudioCtx();
-          if (!ctx) {
-            $('micNotice').classList.remove('hidden');
-            return;
-          }
-          if (!analyser) {
-            const src = ctx.createMediaStreamSource(mediaStream);
-            analyser = ctx.createAnalyser();
-            analyser.fftSize = 512;
-            src.connect(analyser);
-          }
-
-          $('micNotice').classList.add('hidden');
-          state.autoListening = true;
-          state.autoPaused = false;
-          state.lastFrameTs = performance.now();
-          updateAutoStatusUI();
-
-          const autoMicLoop = () => {
-            if (!state.autoListening || !analyser) return;
-            const now = performance.now();
-            const dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
-            state.lastFrameTs = now;
-
-            const arr = new Uint8Array(analyser.fftSize);
-            analyser.getByteTimeDomainData(arr);
-            let sum = 0;
-            for (let i = 0; i < arr.length; i++) {
-              const v = (arr[i] - 128) / 128;
-              sum += v * v;
-            }
-            const rms = Math.sqrt(sum / arr.length);
-            const cfg = SENS_MAP[state.sens];
-            const db = Math.min(95, Math.max(35, Math.round(35 + Math.pow(rms * cfg.boost, 0.55) * 78)));
-
-            if (!state.autoPaused && !state.isBusy && !state.isSimAutoRunning) {
-              $('dbDisplay').textContent = db;
-              $('atkDisplay').textContent = dbToAtk(db);
-              $('dbBar').style.width = `${Math.min(100, Math.max(8, ((db - 35) / 60) * 100))}%`;
-
-              if (!state.isCharging) {
-                if (db >= cfg.threshold) beginAutoCharge(db);
-              } else {
-                state.liveDb = db;
-                if (db >= cfg.threshold) {
-                  state.silenceMs = 0;
-                  state.dbSamples.push(db);
-                  if (db > state.maxDb) state.maxDb = db;
-                  state.sustainSec = Math.min(state.targetDuration, state.sustainSec + dt);
-                } else {
-                  state.silenceMs += dt * 1000;
-                }
-                stepChargeUI(db);
-
-                if (state.sustainSec >= state.targetDuration || state.silenceMs >= 600) {
-                  finishAutoCharge(false);
-                }
-              }
-            }
-            micRaf = requestAnimationFrame(autoMicLoop);
-          };
-          autoMicLoop();
-        } catch (err) {
-          $('micNotice').classList.remove('hidden');
-        }
-      }
-
       /* =========================================================
-       * 11. 攻擊結算、BOSS 反擊與過關慶祝
+       * 10. 攻擊結算、BOSS 反擊與過關慶祝
        * ========================================================= */
       function executeHit(attacker, dmg, style, labelText, onComplete) {
-        sfxHit(style === 'ult');
+        sfxHit(style);
         const atkWrap = attacker === 1 ? $('p1CharWrap') : $('p2CharWrap');
         const defWrap = attacker === 1 ? $('p2CharWrap') : $('p1CharWrap');
         const floatEl = attacker === 1 ? $('p2DamageText') : $('p1DamageText');
@@ -1497,11 +1818,11 @@
             $('arenaStage').classList.remove('shake-hit');
             floatEl.classList.add('hidden');
             if (onComplete) onComplete();
-          }, 650);
+          }, 680);
         });
       }
 
-      function resolveAttack(maxDb, avgDb, sec, heard, teacherOverride) {
+      function resolveAttack(maxDb, avgDb, sec, accuracy, heardText, manualBackup) {
         state.isBusy = true;
         updateAutoStatusUI();
 
@@ -1511,11 +1832,16 @@
         const effDb = Math.round(maxDb * 0.7 + avgDb * 0.3);
         const atk = dbToAtk(effDb);
         const mult = secToMult(sec);
-        const matched = teacherOverride ? true : isPronunciationCorrect(state.currentWord, heard);
+        const threshold = STRICTNESS_CONFIG[state.strictness].threshold;
+        const isHit = manualBackup || state.judgeMode === 'volume' || accuracy >= threshold;
 
-        if (!matched) {
+        if (!isHit) {
           sfxMissWhoosh();
-          $('pbsBannerText').textContent = `💛 音量很棒（ATK ${atk}）喔！再對準「${state.currentWord}」發音試一次！`;
+          const { entry } = resolveDictEntry(state.currentWord);
+          const tip = entry ? entry.tip : `再清楚念一次「${state.currentWord}」`;
+          const heardHint = heardText ? `剛剛聽到「${heardText}」，` : '';
+          $('pbsBannerText').textContent = `💛 音量很棒 ${Math.round(maxDb)} dB（準確度 ${accuracy}%）！${heardHint}試著${tip}！`;
+
           const atkWrap = state.turn === 1 ? $('p1CharWrap') : $('p2CharWrap');
           const defWrap = state.turn === 1 ? $('p2CharWrap') : $('p1CharWrap');
           const floatEl = state.turn === 1 ? $('p2DamageText') : $('p1DamageText');
@@ -1524,7 +1850,7 @@
           defWrap.classList.add(state.turn === 1 ? 'anim-dodge-right' : 'anim-dodge-left');
 
           fireAttackCanvas(state.turn === 1, 'miss', () => {
-            floatEl.textContent = '💨 MISS！發音未命中 (傷害 0)';
+            floatEl.textContent = `💨 MISS！準確度 ${accuracy}% (傷害 0)`;
             floatEl.classList.remove('hidden', 'damage-pop');
             void floatEl.offsetWidth;
             floatEl.classList.add('damage-pop');
@@ -1541,16 +1867,22 @@
         }
 
         state.stats.hits += 1;
-        const totalDmg = Math.round(atk * mult);
+        const isPerfectCrit = state.judgeMode === 'full' && accuracy >= 90 && !manualBackup;
+        const critMult = isPerfectCrit ? 1.25 : 1.0;
+        const totalDmg = Math.round(atk * mult * critMult);
         const ratio = sec / Math.max(1, state.targetDuration);
-        const style = ratio >= 0.85 ? 'ult' : ratio >= 0.4 ? 'gold' : 'cyan';
+        const style = isPerfectCrit ? 'crit' : ratio >= 0.85 ? 'ult' : ratio >= 0.4 ? 'gold' : 'cyan';
 
-        $('pbsBannerText').textContent =
-          teacherOverride ? `✅ 老師判定命中！造成 ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 傷害！`
-          : style === 'ult' ? `🌈 達標彩虹大絕招命中！ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 超強威力！`
-          : `🎯 發音命中！ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 傷害！`;
+        if (manualBackup) {
+          $('pbsBannerText').textContent = `👨‍🏫 手動補判命中！ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 傷害！`;
+        } else if (isPerfectCrit) {
+          $('pbsBannerText').textContent = `🌟 完美發音暴擊（${accuracy}%）！ATK ${atk} × ${mult.toFixed(1)} × 1.25 = ${totalDmg} 超強傷害！`;
+        } else {
+          $('pbsBannerText').textContent = `✅ 發音命中（${accuracy}%）！ATK ${atk} × ${mult.toFixed(1)} = ${totalDmg} 傷害！`;
+        }
 
-        executeHit(state.turn, totalDmg, style, `🎯 ${atk}×${mult.toFixed(1)} = -${totalDmg}`, () => {
+        const popLabel = isPerfectCrit ? `🌟 暴擊 -${totalDmg}` : `🎯 ${atk}×${mult.toFixed(1)} = -${totalDmg}`;
+        executeHit(state.turn, totalDmg, style, popLabel, () => {
           if (checkMatchEnd()) return;
           if (state.mode === 'single') {
             state.turn = 2;
@@ -1565,7 +1897,7 @@
               resetMeters();
               state.isBusy = false;
               updateAutoStatusUI();
-            }, 1000);
+            }, 950);
           }
         });
       }
@@ -1642,8 +1974,43 @@
         return true;
       }
 
+      function loadMatch() {
+        $('victoryModal').classList.add('modal-hidden');
+        state.isBusy = false;
+        state.isSimAutoRunning = false;
+        if (state.isCharging) finishAutoCharge(true);
+        state.turn = 1;
+        state.p1MaxHp = 200;
+        state.p1Hp = 200;
+        state.stats = { maxDb: 0, maxSec: 0, hits: 0 };
+
+        if (state.mode === 'single') {
+          const boss = BOSS_STAGES[state.stageIdx];
+          state.p2MaxHp = boss.hp;
+          state.p2Hp = boss.hp;
+          $('p2NameText').textContent = boss.name;
+          $('p2SvgSlot').innerHTML = boss.svg;
+          $('headerStageText').textContent = `🏆 單人闖關・第 ${boss.id} / 4 關`;
+          $('btnModeToggle').textContent = '🎮 單人闖關';
+        } else {
+          state.p2MaxHp = 200;
+          state.p2Hp = 200;
+          $('p2NameText').textContent = '🐰 活力小兔 (2P)';
+          $('p2SvgSlot').innerHTML = P2_SVG;
+          $('headerStageText').textContent = '🤝 雙人輪流對戰模式';
+          $('btnModeToggle').textContent = '🤝 雙人對戰';
+        }
+
+        updateHpUI();
+        updateTurnUI();
+        pickWord();
+        resetMeters();
+        updateAutoStatusUI();
+        resizeCanvases();
+      }
+
       /* =========================================================
-       * 12. 設定視窗內容與所有按鈕事件優先綁定
+       * 11. 設定視窗內容與所有按鈕事件綁定
        * ========================================================= */
       function buildSettingsUI() {
         const chips = $('quickChipsContainer');
@@ -1651,8 +2018,9 @@
         PRESET_WORDS.forEach((w) => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'btn-3d px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-amber-400 hover:text-slate-950 border border-slate-600 text-white text-xs font-black';
-          b.textContent = w;
+          b.className = 'btn-3d px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-amber-400 hover:text-slate-950 border border-slate-600 text-white text-xs font-black';
+          const zy = PRON_DICT[w].zhuyin ? ` (${PRON_DICT[w].zhuyin})` : '';
+          b.textContent = `${w}${zy}`;
           b.addEventListener('click', () => {
             state.lockedWord = w;
             $('customInput').value = w;
@@ -1689,17 +2057,25 @@
 
         window.addEventListener('resize', resizeCanvases);
 
-        // 1～10 秒目標秒數加減鍵與快選鍵（任何待機/監聽/暫停狀態皆可立即點擊）
+        // 1～10 秒目標秒數設定器
         on('btnDurMinus', 'click', () => setTargetDuration(state.targetDuration - 1, true));
         on('btnDurPlus', 'click', () => setTargetDuration(state.targetDuration + 1, true));
         document.querySelectorAll('.dur-btn').forEach((btn) => {
           btn.addEventListener('click', () => setTargetDuration(btn.dataset.dur, true));
         });
 
+        // 三段自動寬鬆度切換
+        document.querySelectorAll('.strict-btn').forEach((btn) => {
+          btn.addEventListener('click', () => setStrictness(btn.dataset.strict, true));
+        });
+
+        // 環境底噪校準
+        on('btnCalibrate', 'click', calibrateAmbientNoise);
+
         // 示範發音與換題
         on('btnPlayStd', 'click', () => {
-          const text = SPEAK_ALIAS[state.currentWord] || state.currentWord;
-          speakText(text, 0.85);
+          const { key } = resolveDictEntry(state.currentWord);
+          speakText(key, 0.85);
         });
         on('btnRandomWord', 'click', () => {
           state.lockedWord = null;
@@ -1707,7 +2083,7 @@
           sfxClickConfirm();
         });
 
-        // 單人 / 雙人模式切換
+        // 模式與換人
         on('btnModeToggle', 'click', () => {
           state.mode = state.mode === 'single' ? 'pvp' : 'single';
           loadMatch();
@@ -1730,41 +2106,42 @@
         // 啟動 / 暫停 / 恢復自動收音
         on('btnMicToggle', 'click', toggleMicrophone);
 
-        // 判定模式切換（發音辨識 / 純音量）
+        // 雙引擎發音模式 / 純音量模式切換
         on('btnJudgeToggle', 'click', () => {
           state.judgeMode = state.judgeMode === 'full' ? 'volume' : 'full';
-          $('btnJudgeToggle').textContent = state.judgeMode === 'full' ? '🎯 發音辨識模式' : '🔊 純音量模式';
-          $('liveHeardText').textContent = state.judgeMode === 'full' ? '等待發聲…' : '（純音量練習模式）';
+          $('btnJudgeToggle').textContent = state.judgeMode === 'full' ? '🧠 雙引擎發音模式' : '🔊 純音量模式';
+          resetMeters();
+          if (state.autoListening && !state.autoPaused) {
+            if (state.judgeMode === 'full') startSpeechRecKeepalive();
+            else stopSpeechRecKeepalive();
+          }
           sfxClickConfirm();
         });
 
-        // 老師判定命中
-        on('btnTeacherHit', 'click', () => {
+        // 低調備用：臨時手動補判（選用）
+        on('btnManualBackup', 'click', () => {
           if (state.isBusy) return;
           if (state.isCharging) finishAutoCharge(true);
-          const db = Math.max(70, Number($('simDbSlider').value) || 75);
+          const db = Math.max(70, Number($('simDbSlider').value) || 78);
           const sec = Math.max(state.targetDuration * 0.5, state.sustainSec);
-          resolveAttack(db, db - 4, sec, state.currentWord, true);
+          resolveAttack(db, db - 4, sec, 100, state.currentWord, true);
         });
 
-        // 模擬音量滑桿
+        // 模擬音量滑桿 & 一鍵模擬
         on('simDbSlider', 'input', (e) => {
-          const val = Number(e.target.value) || 75;
+          const val = Number(e.target.value) || 78;
           $('simDbText').textContent = val;
           $('simAtkText').textContent = dbToAtk(val);
         });
+        on('btnSimHit', 'click', () => runAutoSim(95));
+        on('btnSimMiss', 'click', () => runAutoSim(20));
 
-        // 一鍵自動模擬測試
-        on('btnSimHit', 'click', () => runAutoSim(true));
-        on('btnSimMiss', 'click', () => runAutoSim(false));
-
-        // 設定 Modal 開關
+        // 設定 Modal
         const closeSettings = () => $('settingsModal').classList.add('modal-hidden');
         on('btnOpenSettings', 'click', () => $('settingsModal').classList.remove('modal-hidden'));
         on('btnCloseSettings', 'click', closeSettings);
         on('btnSaveSettings', 'click', closeSettings);
 
-        // 自訂題目鎖定
         const applyCustomLock = () => {
           const val = $('customInput').value.trim();
           if (!val) return;
@@ -1775,10 +2152,7 @@
         };
         on('btnLockCustom', 'click', applyCustomLock);
         on('customInput', 'keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            applyCustomLock();
-          }
+          if (e.key === 'Enter') { e.preventDefault(); applyCustomLock(); }
         });
         on('btnUnlockRandom', 'click', () => {
           state.lockedWord = null;
@@ -1791,6 +2165,8 @@
         document.querySelectorAll('.sens-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             state.sens = btn.dataset.sens;
+            state.calibratedThreshold = null;
+            $('thresholdInfo').textContent = `${getTriggerThreshold()} dB`;
             document.querySelectorAll('.sens-btn').forEach((b) => {
               const active = b.dataset.sens === state.sens;
               b.className = active
@@ -1801,7 +2177,7 @@
           });
         });
 
-        // 過關 Modal 按鈕
+        // 過關 Modal
         on('btnNextStage', 'click', () => {
           if (state.stageIdx < BOSS_STAGES.length - 1) state.stageIdx += 1;
           loadMatch();
@@ -1810,12 +2186,13 @@
       }
 
       /* =========================================================
-       * 13. 啟動初始化
+       * 12. 啟動初始化
        * ========================================================= */
       window.addEventListener('DOMContentLoaded', () => {
         buildSettingsUI();
         bindAllEvents();
         setTargetDuration(2, false);
+        setStrictness('standard', false);
         loadMatch();
       });
     })();
