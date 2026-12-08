@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>元氣遊樂場</title>
-<meta name="claude:search" content="元氣遊樂場是一個小遊戲入口頁，列出聲控與體感等好玩的小遊戲，點大按鈕即可在新分頁開始遊玩。版面採明亮橘色、大字大按鈕與高對比配色，卡片小巧排成格狀，可依玩法篩選並放大字體。類似遊戲目錄、遊樂場選單或活動入口頁。">
+<meta name="claude:search" content="元氣遊樂場是一個小遊戲入口頁，列出聲控、體感與賽車等好玩的小遊戲，點大按鈕即可在新分頁開始遊玩。版面採明亮橘色、大字大按鈕與高對比配色，卡片小巧排成格狀，可依玩法篩選並放大字體。類似遊戲目錄、遊樂場選單或活動入口頁。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -122,6 +122,15 @@ const GAMES = [
     note: "沒有鏡頭也能玩：按空白鍵或畫面下方的大按鈕跳躍、蹲下。",
     icon: "star",
     color: "#7a3cff"
+  },
+  {
+    title: "夢想公路：3D 寫實體感競速",
+    url: "road/",
+    desc: "舉起雙手轉動空中方向盤，在雪山和海岸公路上超車、收集金幣，享受兜風快感！",
+    train: ["用身體玩", "坐著也能玩"],
+    note: "要用鏡頭請按「允許」；沒有鏡頭也能用鍵盤或畫面上的大按鈕開車。",
+    icon: "car",
+    color: "#0f8a5f"
   }
 ];
 
@@ -131,6 +140,7 @@ const ICONS = {
   hand: '<path d="M34 80V44a6 6 0 0 1 12 0v14V30a6 6 0 0 1 12 0v28V34a6 6 0 0 1 12 0v24V42a6 6 0 0 1 12 0v30c0 12-10 18-24 18s-24-6-24-10z" fill="#fff"/>',
   eye: '<path d="M14 50q36-32 72 0q-36 32-72 0z" fill="#fff"/><circle cx="50" cy="50" r="13" fill="#ffd23f"/><circle cx="50" cy="50" r="6" fill="#111"/>',
   star: '<path d="M50 12l11 24l26 3l-19 18l5 26l-23-13l-23 13l5-26l-19-18l26-3z" fill="#ffd23f"/>',
+  car: '<circle cx="50" cy="50" r="30" fill="none" stroke="#fff" stroke-width="9"/><circle cx="50" cy="50" r="7" fill="#ffd23f"/><path d="M22 46h56M50 57v23" stroke="#fff" stroke-width="8" stroke-linecap="round"/>',
   brain: '<circle cx="40" cy="50" r="24" fill="#fff"/><circle cx="60" cy="50" r="24" fill="#fff" opacity=".85"/><path d="M50 30v40" stroke="#ffd23f" stroke-width="5"/>'
 };
 

@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>夢想公路：3D 寫實體感競速</title>
+<meta name="claude:search" content="夢想公路是一款 3D 體感賽車遊戲，玩家在鏡頭前舉起雙手或單手轉動虛擬方向盤，在雪山山谷與海岸公路上閃避並超越對手車隊、收集金幣。沒有鏡頭時可用鍵盤或畫面上的大按鈕駕駛。類似 3D 賽車或體感兜風遊戲。">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- MediaPipe Pose (體感骨架追蹤) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: #090d16;
+    }
+    #webglContainer {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    #webglContainer canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .btn-3d {
+      min-height: 52px;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45);
+    }
+    .btn-3d:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    /* 動態速度線特效遮罩 */
+    #speedLinesOverlay {
+      background: radial-gradient(circle at 50% 52%, transparent 56%, rgba(255, 255, 255, 0.16) 86%, rgba(250, 204, 21, 0.25) 100%);
+      transition: opacity 0.18s ease-out;
+    }
+    #shutterFlash {
+      transition: opacity 0.25s ease-out;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden text-white">
+
+  <!-- Three.js 3D WebGL 渲染容器 -->
+  <div id="webglContainer"></div>
+
+  <!-- 速度線與超車刺激動態遮罩 -->
+  <div id="speedLinesOverlay" class="pointer-events-none fixed inset-0 opacity-0 z-10"></div>
+
+  <!-- 快門閃白遮罩 -->
+  <div id="shutterFlash" class="pointer-events-none fixed inset-0 bg-white opacity-0 z-40"></div>
+
+  <!-- ================= 頂部高對比毛玻璃資訊列 ================= -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2.5 md:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+
+    <!-- 左上：能量金幣、即時競速名次、3分鐘巡航進度 -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <div class="bg-slate-950/85 backdrop-blur-md px-3.5 py-2 rounded-2xl border-2 border-amber-400 shadow-xl flex items-center gap-2">
+        <span class="text-2xl">🪙</span>
+        <div>
+          <div class="text-[11px] text-amber-300 font-bold leading-none">能量金幣</div>
+          <div id="hudCoins" class="text-xl md:text-2xl font-black text-amber-400 leading-tight">0</div>
+        </div>
+      </div>
+
+      <!-- 即時競速排名與超車連擊徽章 -->
+      <div id="hudRankBox" class="bg-slate-950/85 backdrop-blur-md px-3.5 py-2 rounded-2xl border-2 border-rose-400 shadow-xl flex items-center gap-2">
+        <span class="text-2xl">🏎️</span>
+        <div>
+          <div class="text-[11px] text-rose-300 font-bold leading-none">即時名次</div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="hudRankText" class="text-xl md:text-2xl font-black text-white leading-tight">1st</span>
+            <span id="hudOvertakeBadge" class="text-xs font-black text-amber-300">超車 0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/85 backdrop-blur-md px-4 py-2 rounded-2xl border-2 border-white/40 shadow-xl flex items-center gap-3">
+        <span class="text-2xl">🧭</span>
+        <div>
+          <div class="flex items-center justify-between gap-3 text-xs font-bold leading-none mb-1.5">
+            <span class="text-amber-200" id="hudSceneTitle">阿爾卑斯夕陽山谷</span>
+            <span class="text-emerald-300 font-black" id="hudDistance">0.00 km</span>
+          </div>
+          <div class="w-28 sm:w-36 md:w-44 h-3 bg-slate-800 rounded-full overflow-hidden border border-white/30">
+            <div id="hudProgressBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-amber-400 w-0 transition-all duration-200"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右上：場景切換與功能大按鈕 -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <button onclick="switchRealisticScene('alpine')" id="btnSceneAlpine" class="btn-3d px-3.5 rounded-2xl font-black text-sm border-2 bg-amber-400 text-slate-950 border-white">
+        🏔️ 阿爾卑斯
+      </button>
+      <button onclick="switchRealisticScene('coast')" id="btnSceneCoast" class="btn-3d px-3.5 rounded-2xl font-black text-sm border-2 bg-slate-900/90 text-white border-white/30">
+        🌊 太平洋海岸
+      </button>
+      <button onclick="openModal('postcardsModal')" class="btn-3d px-3.5 rounded-2xl font-black text-sm bg-slate-900/90 text-amber-300 border-2 border-amber-400/60">
+        🖼️ 明信片 (<span id="hudPostcardCount">0</span>)
+      </button>
+      <button onclick="openModal('garageModal')" class="btn-3d px-3.5 rounded-2xl font-black text-sm bg-slate-900/90 text-emerald-300 border-2 border-emerald-400/60">
+        🛞 車庫
+      </button>
+      <button onclick="openModal('settingsModal')" class="btn-3d px-3.5 rounded-2xl font-black text-sm bg-slate-900/90 text-white border-2 border-white/40">
+        ⚙️ 旅遊設定
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= 中上：動態任務、岔路號誌、觀光拍照倒數與訊息提示 ================= -->
+  <div class="fixed top-20 md:top-24 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none w-full max-w-lg px-4">
+    <!-- 岔路認知號誌大圖示提示 -->
+    <div id="forkBanner" class="hidden bg-slate-950/90 backdrop-blur-md border-4 border-amber-400 rounded-3xl px-6 py-3 shadow-2xl text-center w-full">
+      <div class="text-xs font-black text-amber-300 tracking-wider mb-1">🚦 前方景觀岔路・請往目標方向轉彎</div>
+      <div id="forkPromptText" class="text-xl md:text-2xl font-black text-white">請往【🍎 蘋果】方向前進！</div>
+      <div class="flex items-center justify-between mt-2 text-2xl font-black">
+        <span id="forkLeftOption" class="bg-slate-800 px-4 py-1.5 rounded-xl border-2 border-white/30">⬅️ 🍎 蘋果</span>
+        <span id="forkRightOption" class="bg-slate-800 px-4 py-1.5 rounded-xl border-2 border-white/30">🍌 香蕉 ➡️</span>
+      </div>
+    </div>
+
+    <!-- 觀光拍照區停留進度條 -->
+    <div id="photoProgressBox" class="hidden bg-amber-400 text-slate-950 border-4 border-white rounded-3xl px-6 py-3 shadow-2xl text-center w-full">
+      <div class="font-black text-lg">📸 觀光打卡區！請穩住方向盤停留 2 秒</div>
+      <div class="w-full h-4 bg-slate-900/30 rounded-full overflow-hidden mt-2 border border-slate-900/40">
+        <div id="photoProgressFill" class="h-full bg-slate-950 w-0 transition-all duration-100"></div>
+      </div>
+    </div>
+
+    <!-- 浮動正向回饋 Toast -->
+    <div id="toastMessage" class="opacity-0 transition-opacity duration-300 bg-slate-950/90 backdrop-blur-md border-2 border-amber-400 text-amber-200 font-black px-5 py-2.5 rounded-full shadow-2xl text-sm md:text-base text-center">
+      準備出發！
+    </div>
+  </div>
+
+  <!-- ================= 左下：體感視訊迷你骨架監控窗（可一鍵隱藏） ================= -->
+  <div id="webcamWidget" class="fixed bottom-4 left-4 z-20 flex flex-col items-start gap-2">
+    <div id="webcamPreviewBox" class="hidden relative w-44 sm:w-52 h-32 sm:h-36 bg-slate-950/90 rounded-2xl border-2 border-amber-400 overflow-hidden shadow-2xl">
+      <video id="webcamVideo" class="hidden" playsinline autoplay muted></video>
+      <canvas id="poseOverlayCanvas" class="w-full h-full object-cover"></canvas>
+      <div id="camStatusBadge" class="absolute top-1.5 left-1.5 bg-slate-950/80 text-[11px] font-black text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-400/50">
+        AI 偵測中
+      </div>
+      <button onclick="startCalibration()" class="absolute bottom-1.5 right-1.5 bg-amber-400 text-slate-950 text-[11px] font-black px-2.5 py-1 rounded-xl shadow">
+        🎯 3秒校準
+      </button>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button onclick="toggleWebcam()" id="btnToggleCam" class="btn-3d px-4 rounded-2xl font-black text-sm bg-emerald-500 text-slate-950 border-2 border-white shadow-xl">
+        📷 開啟體感鏡頭
+      </button>
+      <button onclick="togglePreviewVisibility()" id="btnHidePreview" class="hidden btn-3d px-3 rounded-2xl font-black text-xs bg-slate-900/90 text-white border-2 border-white/40">
+        👁️ 隱藏小窗
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= 右下：無鏡頭/觸控友善大按鈕與喇叭 ================= -->
+  <div class="fixed bottom-4 right-4 z-20 flex items-center gap-2">
+    <button onclick="audioEngine.playHorn(); showToast('📣 叭叭！享受微風與美景！')" class="btn-3d px-3.5 rounded-2xl font-black text-lg bg-slate-900/90 text-amber-300 border-2 border-amber-400/60" title="按喇叭">
+      📣
+    </button>
+    <button id="btnTouchLeft" class="btn-3d w-16 h-14 rounded-2xl font-black text-2xl bg-slate-900/90 text-white border-2 border-white/50 active:bg-amber-400 active:text-slate-950">
+      ⬅️
+    </button>
+    <button id="btnTouchRight" class="btn-3d w-16 h-14 rounded-2xl font-black text-2xl bg-slate-900/90 text-white border-2 border-white/50 active:bg-amber-400 active:text-slate-950">
+      ➡️
+    </button>
+  </div>
+
+  <!-- ================= 3秒舒適高度校準遮罩 ================= -->
+  <div id="calibrationOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+    <div class="bg-slate-900 border-4 border-amber-400 rounded-3xl p-8 max-w-md w-full shadow-2xl">
+      <div class="text-5xl mb-3">🙌</div>
+      <h2 class="text-2xl font-black text-amber-400 mb-2">3 秒輕鬆姿勢校準</h2>
+      <p class="text-slate-200 font-bold mb-5">請將雙手（或單手）放在您最舒服、不費力的高度，保持水平不動...</p>
+      <div id="calibrationCountdown" class="text-7xl font-black text-white">3</div>
+    </div>
+  </div>
+
+  <!-- ================= 啟動歡迎引導視窗 ================= -->
+  <div id="welcomeModal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-white rounded-3xl max-w-xl w-full p-6 md:p-8 border-4 border-amber-400 shadow-2xl text-center">
+      <div class="inline-block bg-amber-400/20 text-amber-300 border border-amber-400/50 font-black px-4 py-1 rounded-full text-sm mb-3">
+        🌄 3D 寫實景觀 ‧ AI 競速對手 ‧ 體感駕馭
+      </div>
+      <h1 class="text-3xl md:text-4xl font-black text-white mb-3">夢想公路：3D 寫實體感競速</h1>
+      <p class="text-slate-300 font-bold text-base md:text-lg mb-6 leading-relaxed">
+        駕駛座艙已啟動！舉起雙手或單手轉動虛擬方向盤，閃避並超越賽道上的 AI 競速車隊，享受阿爾卑斯雪峰山谷與太平洋海岸的極致兜風快感。
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 text-left">
+        <div class="bg-slate-950/80 p-4 rounded-2xl border-2 border-white/20">
+          <div class="font-black text-amber-400 text-base mb-1">🏎️ AI 競速車隊與物理碰撞</div>
+          <div class="text-xs text-slate-300 font-bold">超越對手獲得精彩超車獎勵！觸及護欄或對手會觸發真實火花彈回，零挫敗感。</div>
+        </div>
+        <div class="bg-slate-950/80 p-4 rounded-2xl border-2 border-white/20">
+          <div class="font-black text-emerald-400 text-base mb-1">🙌 雙手 / 單手無壓力操控</div>
+          <div class="text-xs text-slate-300 font-bold">支援 3 秒舒適高度校準、±5° 防手抖死區、觀光明信片與岔路號誌挑戰！</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button onclick="startJourney(true)" class="btn-3d flex-1 py-3.5 px-6 rounded-2xl font-black text-lg bg-amber-400 text-slate-950 border-2 border-white">
+          📷 開啟鏡頭體感出發
+        </button>
+        <button onclick="startJourney(false)" class="btn-3d flex-1 py-3.5 px-6 rounded-2xl font-black text-lg bg-slate-800 text-white border-2 border-white/40">
+          ⌨️ 先用鍵盤 / 按鈕試駕
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 旅遊設定視窗 ================= -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto no-scrollbar p-6 border-4 border-amber-400 shadow-2xl">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="text-2xl font-black text-amber-400">⚙️ 旅遊駕駛設定</h2>
+        <button onclick="closeModal('settingsModal')" class="btn-3d px-4 rounded-2xl font-black bg-slate-800 border-2 border-white/30">✕ 關閉</button>
+      </div>
+
+      <div class="space-y-5">
+        <!-- 1. 駕駛模式 -->
+        <div>
+          <label class="block font-black text-amber-300 text-base mb-2">1. 體感操控模式（單手無力者友善）</label>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button onclick="setDriveMode('both')" data-mode="both" class="mode-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-amber-400 text-slate-950 border-white">
+              🙌 雙手共駕
+            </button>
+            <button onclick="setDriveMode('left')" data-mode="left" class="mode-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30">
+              🤚 左手單駕
+            </button>
+            <button onclick="setDriveMode('right')" data-mode="right" class="mode-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30">
+              ✋ 右手單駕
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. 觀光車速 -->
+        <div>
+          <label class="block font-black text-amber-300 text-base mb-2">2. 自動定速巡航速度</label>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button onclick="setSpeedLevel('slow')" data-speed="slow" class="speed-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30">
+              🐢 悠閒散步 (慢)
+            </button>
+            <button onclick="setSpeedLevel('medium')" data-speed="medium" class="speed-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-amber-400 text-slate-950 border-white">
+              🚗 兜風巡航 (中)
+            </button>
+            <button onclick="setSpeedLevel('fast')" data-speed="fast" class="speed-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30">
+              🚀 活力奔馳 (快)
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. AI 競速對手車隊數量 -->
+        <div>
+          <label class="block font-black text-amber-300 text-base mb-2">3. 賽道 AI 競速對手車隊</label>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button onclick="setRivalCount(0)" data-rivals="0" class="rival-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30">
+              🌿 無對手純巡航
+            </button>
+            <button onclick="setRivalCount(2)" data-rivals="2" class="rival-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30">
+              🚗 2 台輕鬆超車
+            </button>
+            <button onclick="setRivalCount(4)" data-rivals="4" class="rival-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-amber-400 text-slate-950 border-white">
+              🏎️ 4 台熱血競速
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. 岔路認知號誌挑戰 & 音效開關 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-slate-950/80 p-4 rounded-2xl border-2 border-white/20 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-black text-white text-base">🚦 岔路號誌趣味挑戰</div>
+              <div class="text-xs font-bold text-slate-400">提前 3 秒亮起大圖示引導選路</div>
+            </div>
+            <button onclick="toggleForkChallenge()" id="btnForkToggle" class="btn-3d px-4 rounded-2xl font-black text-sm bg-emerald-500 text-slate-950 border-2 border-white">
+              已開啟
+            </button>
+          </div>
+
+          <div class="bg-slate-950/80 p-4 rounded-2xl border-2 border-white/20 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-black text-white text-base">🔊 環境風聲與碰撞音效</div>
+              <div class="text-xs font-bold text-slate-400">包含風切聲、超車與金屬擦撞音效</div>
+            </div>
+            <button onclick="toggleAudioMute()" id="btnAudioToggle" class="btn-3d px-4 rounded-2xl font-black text-sm bg-emerald-500 text-slate-950 border-2 border-white">
+              已開啟
+            </button>
+          </div>
+        </div>
+
+        <!-- 5. 轉向靈敏度 -->
+        <div class="bg-slate-950/80 p-4 rounded-2xl border-2 border-white/20">
+          <div class="flex justify-between font-black text-white text-sm md:text-base mb-2">
+            <span>5. 方向盤轉向靈敏度（數值越高，小幅擺動即可大轉彎）</span>
+            <span id="sensitivityValText" class="text-amber-400">1.3x</span>
+          </div>
+          <input id="sensitivitySlider" type="range" min="0.8" max="2.4" step="0.1" value="1.3" oninput="updateSensitivity(this.value)" class="w-full h-3 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-400">
+        </div>
+      </div>
+
+      <div class="mt-6 flex justify-end gap-3">
+        <button onclick="resetTrip(); closeModal('settingsModal')" class="btn-3d px-5 rounded-2xl font-black bg-slate-800 text-amber-300 border-2 border-amber-400/50">
+          🔄 重新開始本趟旅程
+        </button>
+        <button onclick="closeModal('settingsModal')" class="btn-3d px-6 rounded-2xl font-black bg-amber-400 text-slate-950 border-2 border-white">
+          ✅ 繼續兜風
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 旅遊明信片相簿視窗 ================= -->
+  <div id="postcardsModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto no-scrollbar p-6 border-4 border-amber-400 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-2xl font-black text-amber-400">🖼️ 旅遊紀念明信片冊</h2>
+          <p class="text-xs font-bold text-slate-400">駛入路邊金色相機光圈停留 2 秒，即可拍下 3D 寫實風景紀念照！</p>
+        </div>
+        <button onclick="closeModal('postcardsModal')" class="btn-3d px-4 rounded-2xl font-black bg-slate-800 border-2 border-white/30">✕ 關閉</button>
+      </div>
+      <div id="postcardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+    </div>
+  </div>
+
+  <!-- ================= 3D 方向盤改裝車庫視窗 ================= -->
+  <div id="garageModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto no-scrollbar p-6 border-4 border-emerald-400 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-2xl font-black text-emerald-400">🛞 專屬方向盤改裝車庫</h2>
+          <p class="text-sm font-bold text-amber-300">目前擁有能量金幣：🪙 <span id="garageCoinsText">0</span></p>
+        </div>
+        <button onclick="closeModal('garageModal')" class="btn-3d px-4 rounded-2xl font-black bg-slate-800 border-2 border-white/30">✕ 關閉</button>
+      </div>
+      <div id="garageGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+    </div>
+  </div>
+
+  <!-- ================= 3 分鐘旅程完成正向結算視窗 ================= -->
+  <div id="summaryModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-white rounded-3xl max-w-lg w-full p-7 border-4 border-amber-400 shadow-2xl text-center">
+      <div class="text-6xl mb-2">🏆</div>
+      <h2 class="text-3xl font-black text-amber-400 mb-1">完美抵達終點！</h2>
+      <p class="text-slate-300 font-bold mb-5">您完成了一趟精彩的 3D 寫實兜風之旅！</p>
+
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <div class="bg-slate-950/80 p-3.5 rounded-2xl border-2 border-white/20">
+          <div class="text-xs font-bold text-slate-400">今日行駛距離</div>
+          <div id="sumDistance" class="text-2xl font-black text-emerald-400">1.85 km</div>
+        </div>
+        <div class="bg-slate-950/80 p-3.5 rounded-2xl border-2 border-white/20">
+          <div class="text-xs font-bold text-slate-400">路線穩定度</div>
+          <div id="sumStability" class="text-2xl font-black text-amber-400">94%</div>
+        </div>
+        <div class="bg-slate-950/80 p-3.5 rounded-2xl border-2 border-white/20">
+          <div class="text-xs font-bold text-slate-400">精彩超車次數</div>
+          <div id="sumOvertakes" class="text-2xl font-black text-rose-400">8 次</div>
+        </div>
+        <div class="bg-slate-950/80 p-3.5 rounded-2xl border-2 border-white/20">
+          <div class="text-xs font-bold text-slate-400">收集能量金幣</div>
+          <div id="sumCoins" class="text-2xl font-black text-amber-300">+42</div>
+        </div>
+      </div>
+
+      <div class="flex gap-3">
+        <button onclick="closeModal('summaryModal'); openModal('postcardsModal')" class="btn-3d flex-1 py-3 rounded-2xl font-black bg-slate-800 text-amber-300 border-2 border-amber-400/50">
+          🖼️ 查看明信片
+        </button>
+        <button onclick="closeModal('summaryModal'); resetTrip()" class="btn-3d flex-1 py-3 rounded-2xl font-black bg-amber-400 text-slate-950 border-2 border-white">
+          🚗 再跑一趟
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * 《夢想公路：3D 寫實體感競速》Three.js PBR 寫實引擎 + 物理碰撞 + AI 競速車隊
+ * ============================================================================
+ */
+
+// -------------------- 1. 本機存檔與 3D 方向盤樣式資料庫 --------------------
+const STORAGE_KEY = 'dream_road_3d_save_v2';
+const WHEEL_STYLES = [
+  { id: 'classic', name: '高對比黃金握把', desc: '專為清晰辨識設計的亮黃色雙側握把', cost: 0, gripColor: 0xfacc15, rimColor: 0x1e293b },
+  { id: 'alpine_wood', name: '阿爾卑斯核桃木', desc: '溫潤典雅的頂級跑車木質方向盤', cost: 25, gripColor: 0xb45309, rimColor: 0x451a03 },
+  { id: 'cyber_cyan', name: '星際霓虹青光', desc: '科技感十足的高發光青色運動盤面', cost: 50, gripColor: 0x22d3ee, rimColor: 0x0f172a },
+  { id: 'racing_red', name: '烈焰超跑碳纖紅', desc: '熱血競速風格的亮紅防滑握把', cost: 80, gripColor: 0xf43f5e, rimColor: 0x111827 }
+];
+
+let saveData = {
+  totalCoins: 0,
+  unlockedWheels: ['classic'],
+  equippedWheel: 'classic',
+  postcards: []
+};
+
+try {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    saveData = { ...saveData, ...parsed };
+  }
+} catch (e) {
+  console.warn('localStorage 讀取略過:', e);
+}
+
+function persistSaveData() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+  } catch (e) {}
+}
+
+// -------------------- 2. 遊戲全域狀態 --------------------
+const gameState = {
+  isPlaying: false,
+  isPaused: false,
+  sceneType: 'alpine',   // 'alpine' | 'coast'
+  driveMode: 'both',     // 'both' | 'left' | 'right'
+  speedLevel: 'medium',  // 'slow' | 'medium' | 'fast'
+  rivalCount: 4,         // 0 | 2 | 4
+  forkChallengeEnabled: true,
+  audioMuted: false,
+  sensitivity: 1.3,
+
+  tripDuration: 180,
+  timeRemaining: 180,
+  tripCoins: 0,
+  tripSpotsCount: 0,
+  overtakeCount: 0,
+  distanceMeters: 0,
+
+  playerX: 0,            // -1 ~ +1 (相對於道路中心)
+  lateralVelocity: 0,    // 橫向碰撞反彈速度
+  speedPenaltyTimer: 0,  // 擦撞後短暫降速計時
+  cameraShake: 0,        // 碰撞鏡頭震動強度
+  targetSteer: 0,
+  smoothSteer: 0,
+  roadDistance: 0,
+  stabilitySamples: [],
+
+  // 體感追蹤狀態
+  camActive: false,
+  previewVisible: true,
+  handDetectedLeft: false,
+  handDetectedRight: false,
+  neutralAngleDeg: 0,
+  neutralSingleX: 0.5,
+  isCalibrating: false,
+  calibSamples: [],
+
+  // 鍵盤與觸控狀態
+  keyLeft: false,
+  keyRight: false,
+  touchLeft: false,
+  touchRight: false
+};
+
+// -------------------- 3. Web Audio API 寫實環境與互動音效引擎 --------------------
+class RealisticAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.windGain = null;
+    this.engineOsc = null;
+    this.engineGain = null;
+    this.isInitialized = false;
+  }
+
+  init() {
+    if (this.isInitialized) {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return;
+    }
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.isInitialized = true;
+
+      // 低沉柔和引擎運轉聲
+      this.engineOsc = this.ctx.createOscillator();
+      this.engineOsc.type = 'sawtooth';
+      this.engineOsc.frequency.value = 55;
+
+      const engineFilter = this.ctx.createBiquadFilter();
+      engineFilter.type = 'lowpass';
+      engineFilter.frequency.value = 180;
+
+      this.engineGain = this.ctx.createGain();
+      this.engineGain.gain.value = 0.0;
+
+      this.engineOsc.connect(engineFilter);
+      engineFilter.connect(this.engineGain);
+      this.engineGain.connect(this.ctx.destination);
+      this.engineOsc.start();
+
+      // 自然微風呼嘯白噪音
+      const bufferSize = this.ctx.sampleRate * 2;
+      const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = Math.random() * 2 - 1;
+      }
+      const whiteNoise = this.ctx.createBufferSource();
+      whiteNoise.buffer = noiseBuffer;
+      whiteNoise.loop = true;
+
+      const windFilter = this.ctx.createBiquadFilter();
+      windFilter.type = 'bandpass';
+      windFilter.frequency.value = 420;
+      windFilter.Q.value = 1.2;
+
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0.0;
+
+      whiteNoise.connect(windFilter);
+      windFilter.connect(this.windGain);
+      this.windGain.connect(this.ctx.destination);
+      whiteNoise.start();
+    } catch (e) {
+      console.warn('音效初始化略過:', e);
+    }
+  }
+
+  updateContinuousSound(speedRatio, active) {
+    if (!this.isInitialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const muted = gameState.audioMuted || !active;
+    if (this.engineGain && this.engineOsc) {
+      this.engineOsc.frequency.setTargetAtTime(48 + speedRatio * 52, now, 0.12);
+      this.engineGain.gain.setTargetAtTime(muted ? 0 : 0.032 + speedRatio * 0.025, now, 0.15);
+    }
+    if (this.windGain) {
+      this.windGain.gain.setTargetAtTime(muted ? 0 : 0.01 + speedRatio * 0.028, now, 0.15);
+    }
+  }
+
+  playTone(freq, duration, type = 'sine', volume = 0.12) {
+    if (gameState.audioMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    try {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+      gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + duration);
+    } catch (e) {}
+  }
+
+  playCoin() {
+    this.playTone(880, 0.12, 'sine', 0.12);
+    setTimeout(() => this.playTone(1318.5, 0.18, 'sine', 0.12), 55);
+  }
+
+  playShutter() {
+    this.playTone(1200, 0.05, 'square', 0.08);
+    setTimeout(() => this.playTone(620, 0.09, 'triangle', 0.1), 50);
+  }
+
+  playHorn() {
+    this.init();
+    this.playTone(392.00, 0.2, 'triangle', 0.15);
+    setTimeout(() => this.playTone(493.88, 0.28, 'triangle', 0.15), 100);
+  }
+
+  playOvertake() {
+    this.init();
+    this.playTone(523.25, 0.1, 'sawtooth', 0.11);
+    setTimeout(() => this.playTone(783.99, 0.14, 'sawtooth', 0.12), 60);
+    setTimeout(() => this.playTone(1046.5, 0.22, 'triangle', 0.14), 120);
+  }
+
+  playBump() {
+    this.init();
+    this.playTone(145, 0.16, 'sawtooth', 0.18);
+    this.playTone(95, 0.22, 'square', 0.16);
+  }
+}
+const audioEngine = new RealisticAudioEngine();
+
+// -------------------- 4. 程式化 PBR 寫實貼圖生成器 --------------------
+class ProceduralTextures {
+  // 柏油路面漫反射與粗糙凹凸貼圖
+  static createAsphaltTextures() {
+    const size = 512;
+    const diffCanvas = document.createElement('canvas');
+    diffCanvas.width = diffCanvas.height = size;
+    const dCtx = diffCanvas.getContext('2d');
+
+    const bumpCanvas = document.createElement('canvas');
+    bumpCanvas.width = bumpCanvas.height = size;
+    const bCtx = bumpCanvas.getContext('2d');
+
+    dCtx.fillStyle = '#252a34';
+    dCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    // 細緻瀝青石礫顆粒
+    for (let i = 0; i < 24000; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const v = 26 + Math.floor(Math.random() * 34);
+      dCtx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+      dCtx.fillRect(x, y, 2, 2);
+
+      const bv = 90 + Math.floor(Math.random() * 75);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x, y, 2, 2);
+    }
+
+    // 雙側白色實線邊線
+    dCtx.fillStyle = '#f8fafc';
+    dCtx.fillRect(18, 0, 10, size);
+    dCtx.fillRect(size - 28, 0, 10, size);
+
+    // 輪胎行駛磨耗深色軌跡（增加寫實質感）
+    dCtx.fillStyle = 'rgba(12, 15, 22, 0.28)';
+    dCtx.fillRect(size * 0.24, 0, 34, size);
+    dCtx.fillRect(size * 0.68, 0, 34, size);
+
+    // 中央黃色雙虛線
+    dCtx.fillStyle = '#facc15';
+    for (let y = 16; y < size; y += 96) {
+      dCtx.fillRect(size / 2 - 7, y, 5, 52);
+      dCtx.fillRect(size / 2 + 2, y, 5, 52);
+    }
+
+    const map = new THREE.CanvasTexture(diffCanvas);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(1, 28);
+    map.anisotropy = 8;
+
+    const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+    bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.repeat.set(1, 28);
+
+    return { map, bumpMap };
+  }
+
+  // 金屬拉絲貼圖（護欄與儀表邊框）
+  static createBrushedMetalTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, 0, size, size);
+    for (let y = 0; y < size; y += 2) {
+      const shade = 135 + Math.floor(Math.random() * 45);
+      ctx.fillStyle = `rgb(${shade},${shade + 6},${shade + 12})`;
+      ctx.fillRect(0, y, size, 2);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  // 自然草地與地貌紋理
+  static createTerrainTexture(baseHex, accentHex) {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 6500; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? accentHex : 'rgba(0,0,0,0.08)';
+      ctx.fillRect(Math.random() * size, Math.random() * size, 3, 3);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(40, 40);
+    return tex;
+  }
+
+  // 海面波光法線/凹凸紋理
+  static createWaterNormalTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#8080ff';
+    ctx.fillRect(0, 0, size, size);
+    for (let y = 0; y < size; y += 4) {
+      for (let x = 0; x < size; x += 4) {
+        const wave = Math.sin(x * 0.08 + y * 0.05) * 35 + 128;
+        ctx.fillStyle = `rgb(${wave}, ${wave}, 255)`;
+        ctx.fillRect(x, y, 4, 4);
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(24, 24);
+    return tex;
+  }
+
+  // 阿爾卑斯分層雪頂岩石紋理
+  static createSnowMountainTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, size);
+    grad.addColorStop(0, '#f8fafc');
+    grad.addColorStop(0.32, '#e2e8f0');
+    grad.addColorStop(0.45, '#475569');
+    grad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 6500; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      ctx.fillStyle = y < size * 0.4 ? 'rgba(255,255,255,0.22)' : 'rgba(15,23,42,0.24)';
+      ctx.fillRect(x, y, 3, 2);
+    }
+    return new THREE.CanvasTexture(canvas);
+  }
+}
+
+// -------------------- 5. Three.js 3D 寫實世界建構 --------------------
+const container = document.getElementById('webglContainer');
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xf5b971, 0.0042);
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 700);
+camera.position.set(0, 1.48, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+container.appendChild(renderer.domElement);
+
+// 燈光系統（黃昏暖陽光 / 海岸亮日光）
+const hemiLight = new THREE.HemisphereLight(0xffedd5, 0x1e293b, 0.9);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffd28a, 2.0);
+sunLight.position.set(60, 48, -120);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1024;
+sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 360;
+sunLight.shadow.camera.left = -80;
+sunLight.shadow.camera.right = 80;
+sunLight.shadow.camera.top = 80;
+sunLight.shadow.camera.bottom = -80;
+scene.add(sunLight);
+
+// 太陽發光圓盤
+const sunMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(16, 24, 24),
+  new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false })
+);
+sunMesh.position.set(85, 58, -420);
+scene.add(sunMesh);
+
+// 道路參數與 PBR 柏油路面網格
+const ROAD_WIDTH = 13.5;
+const ROAD_LENGTH = 440;
+const asphaltTex = ProceduralTextures.createAsphaltTextures();
+const brushedMetalTex = ProceduralTextures.createBrushedMetalTexture();
+const alpineGroundTex = ProceduralTextures.createTerrainTexture('#2c4a2e', '#3a5f3b');
+const coastSandTex = ProceduralTextures.createTerrainTexture('#d6b98c', '#c2a173');
+const waterBumpTex = ProceduralTextures.createWaterNormalTexture();
+
+const roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_LENGTH, 20, 120);
+roadGeo.rotateX(-Math.PI / 2);
+const roadBaseX = new Float32Array(roadGeo.attributes.position.count);
+for (let i = 0; i < roadGeo.attributes.position.count; i++) {
+  roadBaseX[i] = roadGeo.attributes.position.getX(i);
+}
+const roadMat = new THREE.MeshStandardMaterial({
+  map: asphaltTex.map,
+  bumpMap: asphaltTex.bumpMap,
+  bumpScale: 0.05,
+  roughness: 0.72,
+  metalness: 0.12
+});
+const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+roadMesh.position.set(0, 0.02, -ROAD_LENGTH / 2 + 12);
+roadMesh.receiveShadow = true;
+scene.add(roadMesh);
+
+// AR 地面發光綠色導航光帶（貼合柏油路面）
+const arRibbonGeo = new THREE.PlaneGeometry(2.6, ROAD_LENGTH, 4, 120);
+arRibbonGeo.rotateX(-Math.PI / 2);
+const arBaseX = new Float32Array(arRibbonGeo.attributes.position.count);
+for (let i = 0; i < arRibbonGeo.attributes.position.count; i++) {
+  arBaseX[i] = arRibbonGeo.attributes.position.getX(i);
+}
+const arRibbonMat = new THREE.MeshBasicMaterial({
+  color: 0x34d399,
+  transparent: true,
+  opacity: 0.28,
+  depthWrite: false
+});
+const arRibbonMesh = new THREE.Mesh(arRibbonGeo, arRibbonMat);
+arRibbonMesh.position.set(0, 0.05, -ROAD_LENGTH / 2 + 12);
+scene.add(arRibbonMesh);
+
+// 左右金屬防撞護欄（分段建立以支援彎道動態貼合）
+const RAIL_SEGMENTS = 60;
+const RAIL_SEG_LEN = ROAD_LENGTH / RAIL_SEGMENTS;
+const leftRailSegments = [];
+const rightRailSegments = [];
+const railSegGeo = new THREE.BoxGeometry(0.32, 0.46, RAIL_SEG_LEN + 0.25);
+const railMat = new THREE.MeshStandardMaterial({
+  map: brushedMetalTex,
+  roughness: 0.32,
+  metalness: 0.85
+});
+for (let i = 0; i < RAIL_SEGMENTS; i++) {
+  const zPos = 12 - (i + 0.5) * RAIL_SEG_LEN;
+  const lSeg = new THREE.Mesh(railSegGeo, railMat);
+  lSeg.position.set(-ROAD_WIDTH / 2 - 0.55, 0.65, zPos);
+  lSeg.castShadow = true;
+  scene.add(lSeg);
+  leftRailSegments.push(lSeg);
+
+  const rSeg = new THREE.Mesh(railSegGeo, railMat);
+  rSeg.position.set(ROAD_WIDTH / 2 + 0.55, 0.65, zPos);
+  rSeg.castShadow = true;
+  scene.add(rSeg);
+  rightRailSegments.push(rSeg);
+}
+
+// 兩側自然地形基底與海岸波光海水
+const terrainMat = new THREE.MeshStandardMaterial({ map: alpineGroundTex, roughness: 0.95 });
+const terrainMesh = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1000), terrainMat);
+terrainMesh.rotation.x = -Math.PI / 2;
+terrainMesh.position.set(0, -0.08, -260);
+terrainMesh.receiveShadow = true;
+scene.add(terrainMesh);
+
+const oceanMat = new THREE.MeshStandardMaterial({
+  color: 0x0284c7,
+  bumpMap: waterBumpTex,
+  bumpScale: 0.22,
+  roughness: 0.16,
+  metalness: 0.68
+});
+const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(700, 1000), oceanMat);
+oceanMesh.rotation.x = -Math.PI / 2;
+oceanMesh.position.set(360, -0.02, -260);
+oceanMesh.visible = false;
+scene.add(oceanMesh);
+
+// -------------------- 6. 第一人稱 3D 寫實駕駛座艙與虛擬方向盤 --------------------
+const cockpitGroup = new THREE.Group();
+camera.add(cockpitGroup);
+scene.add(camera);
+
+const dashMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.65, metalness: 0.25 });
+const trimMat = new THREE.MeshStandardMaterial({ map: brushedMetalTex, roughness: 0.3, metalness: 0.85 });
+
+// 儀表台主體與裝飾條
+const dashMain = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.42, 0.85), dashMat);
+dashMain.position.set(0, -0.58, -0.82);
+cockpitGroup.add(dashMain);
+
+const dashTrim = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.035, 0.06), trimMat);
+dashTrim.position.set(0, -0.37, -0.56);
+cockpitGroup.add(dashTrim);
+
+// 左右 A 柱框架
+const pillarGeo = new THREE.BoxGeometry(0.11, 1.35, 0.12);
+const leftPillar = new THREE.Mesh(pillarGeo, dashMat);
+leftPillar.position.set(-1.12, 0.18, -0.78);
+leftPillar.rotation.z = -0.22;
+const rightPillar = new THREE.Mesh(pillarGeo, dashMat);
+rightPillar.position.set(1.12, 0.18, -0.78);
+rightPillar.rotation.z = 0.22;
+cockpitGroup.add(leftPillar, rightPillar);
+
+// 中央車內後照鏡
+const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.04), dashMat);
+mirrorFrame.position.set(0, 0.56, -0.72);
+const mirrorGlass = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.42, 0.1),
+  new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.9 })
+);
+mirrorGlass.position.set(0, 0.56, -0.695);
+cockpitGroup.add(mirrorFrame, mirrorGlass);
+
+// 大型高對比數位時速表與即時競速排名（動態 Canvas 紋理）
+const speedoCanvas = document.createElement('canvas');
+speedoCanvas.width = 256;
+speedoCanvas.height = 128;
+const speedoCtx = speedoCanvas.getContext('2d');
+const speedoTex = new THREE.CanvasTexture(speedoCanvas);
+const speedoScreen = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.36, 0.18),
+  new THREE.MeshBasicMaterial({ map: speedoTex })
+);
+speedoScreen.position.set(0.42, -0.33, -0.62);
+speedoScreen.rotation.x = -0.25;
+cockpitGroup.add(speedoScreen);
+
+function updateSpeedometerTexture(kmh, rankStr) {
+  speedoCtx.fillStyle = '#090d16';
+  speedoCtx.fillRect(0, 0, 256, 128);
+  speedoCtx.strokeStyle = '#facc15';
+  speedoCtx.lineWidth = 6;
+  speedoCtx.strokeRect(4, 4, 248, 120);
+
+  speedoCtx.fillStyle = '#ffffff';
+  speedoCtx.font = '900 58px Inter, sans-serif';
+  speedoCtx.textAlign = 'left';
+  speedoCtx.fillText(`${kmh}`, 22, 74);
+
+  speedoCtx.fillStyle = '#facc15';
+  speedoCtx.font = '800 18px Inter, sans-serif';
+  speedoCtx.fillText('KM/H', 24, 106);
+
+  speedoCtx.fillStyle = '#fb7185';
+  speedoCtx.font = '900 34px Inter, sans-serif';
+  speedoCtx.textAlign = 'right';
+  speedoCtx.fillText(rankStr, 234, 68);
+
+  speedoCtx.fillStyle = '#94a3b8';
+  speedoCtx.font = '800 16px Inter, sans-serif';
+  speedoCtx.fillText(`超車 ${gameState.overtakeCount}`, 234, 106);
+  speedoTex.needsUpdate = true;
+}
+
+// 3D 高對比虛擬方向盤總成（亮黃色與純白握把 + 左綠/右黃感應發光燈）
+const steeringWheelGroup = new THREE.Group();
+steeringWheelGroup.position.set(0, -0.34, -0.58);
+steeringWheelGroup.rotation.x = -0.22;
+cockpitGroup.add(steeringWheelGroup);
+
+const wheelRimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.4 });
+const wheelGripMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.2 });
+
+const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.028, 16, 48), wheelRimMat);
+steeringWheelGroup.add(wheelRim);
+
+// 左右高對比防滑握把弧段
+const leftGrip = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 16, 20, Math.PI * 0.48), wheelGripMat);
+leftGrip.rotation.z = Math.PI * 0.76;
+const rightGrip = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 16, 20, Math.PI * 0.48), wheelGripMat);
+rightGrip.rotation.z = -Math.PI * 0.24;
+steeringWheelGroup.add(leftGrip, rightGrip);
+
+// 頂部白色置中標記線
+const topMarker = new THREE.Mesh(
+  new THREE.BoxGeometry(0.025, 0.068, 0.068),
+  new THREE.MeshBasicMaterial({ color: 0xffffff })
+);
+topMarker.position.set(0, 0.24, 0);
+steeringWheelGroup.add(topMarker);
+
+// 方向盤三輻與中央圓徽
+const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.04, 24), dashMat);
+hub.rotation.x = Math.PI / 2;
+const spokeL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.035, 0.025), trimMat);
+spokeL.position.set(-0.11, -0.02, 0);
+const spokeR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.035, 0.025), trimMat);
+spokeR.position.set(0.11, -0.02, 0);
+const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.025), trimMat);
+spokeB.position.set(0, -0.11, 0);
+steeringWheelGroup.add(hub, spokeL, spokeR, spokeB);
+
+// 體感偵測即時左右手發光感應球（左綠、右黃）
+const leftHandIndicatorMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+const rightHandIndicatorMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+const leftHandOrb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 16), leftHandIndicatorMat);
+leftHandOrb.position.set(-0.24, 0, 0.03);
+const rightHandOrb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 16), rightHandIndicatorMat);
+rightHandOrb.position.set(0.24, 0, 0.03);
+steeringWheelGroup.add(leftHandOrb, rightHandOrb);
+
+function applyEquippedWheelStyle() {
+  const style = WHEEL_STYLES.find(w => w.id === saveData.equippedWheel) || WHEEL_STYLES[0];
+  wheelGripMat.color.setHex(style.gripColor);
+  wheelRimMat.color.setHex(style.rimColor);
+}
+applyEquippedWheelStyle();
+
+// -------------------- 7. 3D 場景物件池（安全走廊山脈、火花粒子、AI 競速車隊） --------------------
+const propsPool = [];
+const coinsPool = [];
+const photoZonesPool = [];
+const forkSignsPool = [];
+const reflectPostsPool = [];
+const rivalCarsPool = [];
+const sparkParticlesPool = [];
+
+const snowMountainTex = ProceduralTextures.createSnowMountainTexture();
+
+// 碰撞火花粒子池
+const sparkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.24);
+const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+for (let i = 0; i < 45; i++) {
+  const mesh = new THREE.Mesh(sparkGeo, sparkMat);
+  mesh.visible = false;
+  scene.add(mesh);
+  sparkParticlesPool.push({ mesh, vx: 0, vy: 0, vz: 0, life: 0 });
+}
+
+function spawnCollisionSparks(worldX, worldY, worldZ, dirSign) {
+  let spawned = 0;
+  for (let i = 0; i < sparkParticlesPool.length && spawned < 18; i++) {
+    const p = sparkParticlesPool[i];
+    if (p.life <= 0) {
+      p.life = 0.35 + Math.random() * 0.25;
+      p.mesh.visible = true;
+      p.mesh.position.set(worldX, worldY, worldZ);
+      p.vx = dirSign * (3 + Math.random() * 6);
+      p.vy = 2.5 + Math.random() * 5.5;
+      p.vz = -4 + Math.random() * 12;
+      spawned++;
+    }
+  }
+}
+
+// 道路兩側反光柱
+const postGeo = new THREE.BoxGeometry(0.16, 1.05, 0.16);
+const postMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+for (let i = 0; i < 36; i++) {
+  const side = i % 2 === 0 ? -1 : 1;
+  const grp = new THREE.Group();
+  const post = new THREE.Mesh(postGeo, postMat);
+  post.position.y = 0.52;
+  const ref = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), reflectorMat);
+  ref.position.y = 0.88;
+  grp.add(post, ref);
+  grp.position.set(side * (ROAD_WIDTH / 2 + 0.95), 0, -i * 12);
+  scene.add(grp);
+  reflectPostsPool.push({ mesh: grp, side });
+}
+
+// 嚴格保留道路安全淨空走廊：所有山脈與樹木中心距離必大於 roadHalfWidth + baseRadius + 6.5
+function rebuildEnvironmentProps() {
+  propsPool.forEach(p => scene.remove(p.mesh));
+  propsPool.length = 0;
+
+  const roadHalfWidth = ROAD_WIDTH / 2;
+  const SAFE_MARGIN = 6.5;
+
+  for (let i = 0; i < 68; i++) {
+    const grp = new THREE.Group();
+    const isAlpine = gameState.sceneType === 'alpine';
+    const side = isAlpine ? (Math.random() > 0.5 ? 1 : -1) : -1; // 海岸公路右側為太平洋
+    const isMountain = i % 3 === 0;
+
+    let baseRadius = 2.5;
+    if (isMountain) {
+      const h = 28 + Math.random() * 38;
+      baseRadius = 16 + Math.random() * 18;
+      const mtnGeo = new THREE.ConeGeometry(baseRadius, h, 9);
+      const mtnMat = isAlpine
+        ? new THREE.MeshStandardMaterial({ map: snowMountainTex, roughness: 0.85, metalness: 0.05 })
+        : new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.9 });
+      const mtn = new THREE.Mesh(mtnGeo, mtnMat);
+      mtn.position.y = h / 2 - 0.5;
+      grp.add(mtn);
+    } else {
+      baseRadius = 2.6;
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.38, 2.5, 8),
+        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 })
+      );
+      trunk.position.y = 1.25;
+      trunk.castShadow = true;
+      grp.add(trunk);
+
+      const foliageColor = isAlpine ? 0x14532d : 0x15803d;
+      const foliageMat = new THREE.MeshStandardMaterial({ color: foliageColor, roughness: 0.85 });
+      for (let tier = 0; tier < 3; tier++) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.4 - tier * 0.55, 3.2, 8), foliageMat);
+        cone.position.y = 3.2 + tier * 1.8;
+        cone.castShadow = true;
+        grp.add(cone);
+      }
+    }
+
+    const minSafeCenterDist = roadHalfWidth + baseRadius + SAFE_MARGIN;
+    const distFromRoad = minSafeCenterDist + Math.random() * (isMountain ? 42 : 18);
+    const z = -Math.random() * 460;
+    grp.position.set(side * distFromRoad, 0, z);
+    scene.add(grp);
+    propsPool.push({ mesh: grp, side, distFromRoad });
+  }
+}
+
+// 建立精緻 3D AI 競速對手車隊（金屬烤漆、獨立旋轉車輪、尾燈與車牌）
+function createDetailedRivalCar(styleIdx) {
+  const carConfigs = [
+    { name: '烈焰超跑 GT', bodyColor: 0xef4444, roofHeight: 0.52, bodyLen: 4.5 },
+    { name: '寶藍雙門轎跑', bodyColor: 0x2563eb, roofHeight: 0.56, bodyLen: 4.4 },
+    { name: '極光銀運動休旅', bodyColor: 0xe2e8f0, roofHeight: 0.72, bodyLen: 4.7 },
+    { name: '翡翠競速敞篷', bodyColor: 0x10b981, roofHeight: 0.48, bodyLen: 4.3 }
+  ];
+  const cfg = carConfigs[styleIdx % carConfigs.length];
+  const carGrp = new THREE.Group();
+
+  const paintMat = new THREE.MeshStandardMaterial({ color: cfg.bodyColor, roughness: 0.22, metalness: 0.75 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.9 });
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.62, cfg.bodyLen), paintMat);
+  chassis.position.y = 0.62;
+  chassis.castShadow = true;
+  carGrp.add(chassis);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, cfg.roofHeight, cfg.bodyLen * 0.54), glassMat);
+  cabin.position.set(0, 0.93 + cfg.roofHeight * 0.4, -0.15);
+  cabin.castShadow = true;
+  carGrp.add(cabin);
+
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.08, cfg.bodyLen * 0.5), paintMat);
+  roofCap.position.set(0, 0.93 + cfg.roofHeight * 0.88, -0.15);
+  carGrp.add(roofCap);
+
+  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.28), paintMat);
+  spoiler.position.set(0, 1.06, cfg.bodyLen * 0.46);
+  carGrp.add(spoiler);
+
+  const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const leftTail = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.08), tailLightMat);
+  leftTail.position.set(-0.66, 0.72, cfg.bodyLen * 0.5 + 0.02);
+  const rightTail = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.08), tailLightMat);
+  rightTail.position.set(0.66, 0.72, cfg.bodyLen * 0.5 + 0.02);
+  carGrp.add(leftTail, rightTail);
+
+  const plate = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.16, 0.05),
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+  );
+  plate.position.set(0, 0.56, cfg.bodyLen * 0.5 + 0.02);
+  carGrp.add(plate);
+
+  const wheels = [];
+  const tireGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 18);
+  tireGeo.rotateZ(Math.PI / 2);
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+  const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12);
+  rimGeo.rotateZ(Math.PI / 2);
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+
+  const wheelPositions = [
+    [-1.02, 0.38, -cfg.bodyLen * 0.32],
+    [1.02, 0.38, -cfg.bodyLen * 0.32],
+    [-1.02, 0.38, cfg.bodyLen * 0.32],
+    [1.02, 0.38, cfg.bodyLen * 0.32]
+  ];
+  wheelPositions.forEach(([wx, wy, wz]) => {
+    const wGrp = new THREE.Group();
+    wGrp.add(new THREE.Mesh(tireGeo, tireMat), new THREE.Mesh(rimGeo, rimMat));
+    wGrp.position.set(wx, wy, wz);
+    carGrp.add(wGrp);
+    wheels.push(wGrp);
+  });
+
+  return { group: carGrp, wheels, name: cfg.name };
+}
+
+function rebuildRivalCars() {
+  rivalCarsPool.forEach(r => scene.remove(r.mesh));
+  rivalCarsPool.length = 0;
+
+  const lanes = [-0.52, 0.52, -0.24, 0.24];
+  for (let i = 0; i < gameState.rivalCount; i++) {
+    const built = createDetailedRivalCar(i);
+    const laneX = lanes[i % lanes.length];
+    const z = -55 - i * 52;
+    built.group.position.set(laneX * (ROAD_WIDTH * 0.38), 0, z);
+    scene.add(built.group);
+
+    rivalCarsPool.push({
+      mesh: built.group,
+      wheels: built.wheels,
+      name: built.name,
+      laneX,
+      targetLaneX: laneX,
+      laneChangeTimer: 4 + i * 2.5,
+      baseSpeed: 23 + (i % 3) * 4.5,
+      overtakenAwarded: false
+    });
+  }
+}
+
+// 懸浮發光能量金幣光軌
+const coinGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.14, 24);
+coinGeo.rotateX(Math.PI / 2);
+const coinMat = new THREE.MeshStandardMaterial({
+  color: 0xfacc15,
+  emissive: 0xd97706,
+  emissiveIntensity: 0.45,
+  roughness: 0.2,
+  metalness: 0.85
+});
+
+for (let i = 0; i < 20; i++) {
+  const mesh = new THREE.Mesh(coinGeo, coinMat);
+  const laneX = Math.sin(i * 0.55) * 0.52;
+  mesh.position.set(laneX * (ROAD_WIDTH * 0.38), 1.05, -24 - i * 16);
+  scene.add(mesh);
+  coinsPool.push({ mesh, laneX, collected: false });
+}
+
+// 觀光拍照打卡光圈生成
+function spawnPhotoZone() {
+  const laneX = Math.random() > 0.5 ? 0.48 : -0.48;
+  const grp = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.7, 2.35, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.08;
+
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.1, 2.1, 6, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })
+  );
+  pillar.position.y = 3;
+
+  grp.add(ring, pillar);
+  grp.position.set(laneX * (ROAD_WIDTH * 0.38), 0, -240);
+  scene.add(grp);
+  photoZonesPool.push({ mesh: grp, laneX, holdTime: 0, completed: false });
+}
+
+// 岔路認知號誌路牌生成
+const FORK_PAIRS = [
+  { left: { label: '🍎 蘋果', icon: '🍎' }, right: { label: '🍌 香蕉', icon: '🍌' } },
+  { left: { label: '🌻 向日葵', icon: '🌻' }, right: { label: '🌊 海浪', icon: '🌊' } },
+  { left: { label: '⭐ 星星', icon: '⭐' }, right: { label: '🌙 月亮', icon: '🌙' } }
+];
+
+function createSignBoardMesh(text, bgHex) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 120);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 44px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 66);
+
+  const tex = new THREE.CanvasTexture(c);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.7), new THREE.MeshBasicMaterial({ map: tex }));
+  board.position.y = 3.2;
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.5, 8), railMat);
+  pole.position.y = 1.25;
+
+  const grp = new THREE.Group();
+  grp.add(board, pole);
+  return grp;
+}
+
+function spawnForkChallenge() {
+  if (!gameState.forkChallengeEnabled) return;
+  const pair = FORK_PAIRS[Math.floor(Math.random() * FORK_PAIRS.length)];
+  const targetSide = Math.random() > 0.5 ? 'left' : 'right';
+  const targetObj = targetSide === 'left' ? pair.left : pair.right;
+
+  const leftBoard = createSignBoardMesh(pair.left.label, '#0f172a');
+  const rightBoard = createSignBoardMesh(pair.right.label, '#0f172a');
+  leftBoard.position.set(-ROAD_WIDTH * 0.28, 0, -210);
+  rightBoard.position.set(ROAD_WIDTH * 0.28, 0, -210);
+  scene.add(leftBoard, rightBoard);
+
+  forkSignsPool.push({
+    leftBoard,
+    rightBoard,
+    pair,
+    targetSide,
+    targetLabel: targetObj.label,
+    resolved: false
+  });
+}
+
+// 寫實雙場景切換（阿爾卑斯夕陽山谷 / 太平洋海岸公路）
+function switchRealisticScene(type) {
+  gameState.sceneType = type;
+  const isAlpine = type === 'alpine';
+
+  document.getElementById('hudSceneTitle').textContent = isAlpine ? '阿爾卑斯夕陽山谷' : '太平洋海岸公路';
+  document.getElementById('btnSceneAlpine').className = isAlpine
+    ? 'btn-3d px-3.5 rounded-2xl font-black text-sm border-2 bg-amber-400 text-slate-950 border-white'
+    : 'btn-3d px-3.5 rounded-2xl font-black text-sm border-2 bg-slate-900/90 text-white border-white/30';
+  document.getElementById('btnSceneCoast').className = !isAlpine
+    ? 'btn-3d px-3.5 rounded-2xl font-black text-sm border-2 bg-amber-400 text-slate-950 border-white'
+    : 'btn-3d px-3.5 rounded-2xl font-black text-sm border-2 bg-slate-900/90 text-white border-white/30';
+
+  if (isAlpine) {
+    scene.background = new THREE.Color(0xe69f66);
+    scene.fog.color.setHex(0xe69f66);
+    scene.fog.density = 0.0040;
+    sunLight.color.setHex(0xffc978);
+    sunLight.intensity = 2.1;
+    hemiLight.color.setHex(0xffedd5);
+    terrainMat.map = alpineGroundTex;
+    terrainMat.needsUpdate = true;
+    oceanMesh.visible = false;
+    sunMesh.position.set(85, 58, -420);
+  } else {
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog.color.setHex(0xbae6fd);
+    scene.fog.density = 0.0032;
+    sunLight.color.setHex(0xfffbeb);
+    sunLight.intensity = 2.25;
+    hemiLight.color.setHex(0xe0f2fe);
+    terrainMat.map = coastSandTex;
+    terrainMat.needsUpdate = true;
+    oceanMesh.visible = true;
+    sunMesh.position.set(160, 115, -420);
+  }
+
+  rebuildEnvironmentProps();
+}
+
+// 初始化預設場景與 AI 對手車隊
+switchRealisticScene('alpine');
+rebuildRivalCars();
+
+// -------------------- 8. MediaPipe Pose AI 體感骨架追蹤與 3 秒校準 --------------------
+let poseInstance = null;
+let cameraUtilsInstance = null;
+const videoEl = document.getElementById('webcamVideo');
+const poseCanvas = document.getElementById('poseOverlayCanvas');
+const poseCtx = poseCanvas.getContext('2d');
+
+async function toggleWebcam() {
+  if (gameState.camActive) {
+    stopWebcam();
+    return;
+  }
+  try {
+    showToast('📷 正在啟動 AI 體感視訊鏡頭...');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' } });
+    videoEl.srcObject = stream;
+    await videoEl.play();
+
+    gameState.camActive = true;
+    document.getElementById('webcamPreviewBox').classList.remove('hidden');
+    document.getElementById('btnHidePreview').classList.remove('hidden');
+    document.getElementById('btnToggleCam').textContent = '⏹️ 關閉鏡頭';
+    document.getElementById('btnToggleCam').className = 'btn-3d px-4 rounded-2xl font-black text-sm bg-rose-500 text-white border-2 border-white shadow-xl';
+
+    if (typeof Pose !== 'undefined') {
+      poseInstance = new Pose({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+      });
+      poseInstance.setOptions({
+        modelComplexity: 0,
+        smoothLandmarks: true,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+      poseInstance.onResults(onPoseResults);
+
+      if (typeof Camera !== 'undefined') {
+        cameraUtilsInstance = new Camera(videoEl, {
+          onFrame: async () => {
+            if (gameState.camActive && poseInstance) {
+              await poseInstance.send({ image: videoEl });
+            }
+          },
+          width: 320,
+          height: 240
+        });
+        cameraUtilsInstance.start();
+      }
+      showToast('✅ AI 體感追蹤已啟動！舉起雙手即可轉動方向盤');
+    } else {
+      showToast('⚠️ 體感套件載入中，目前可先用鍵盤或按鈕操作');
+    }
+  } catch (err) {
+    console.warn('Webcam error:', err);
+    showToast('⚠️ 無法存取攝影機，已切換為鍵盤與觸控按鈕模式');
+  }
+}
+
+function stopWebcam() {
+  gameState.camActive = false;
+  if (videoEl.srcObject) {
+    videoEl.srcObject.getTracks().forEach(t => t.stop());
+    videoEl.srcObject = null;
+  }
+  document.getElementById('webcamPreviewBox').classList.add('hidden');
+  document.getElementById('btnHidePreview').classList.add('hidden');
+  document.getElementById('btnToggleCam').textContent = '📷 開啟體感鏡頭';
+  document.getElementById('btnToggleCam').className = 'btn-3d px-4 rounded-2xl font-black text-sm bg-emerald-500 text-slate-950 border-2 border-white shadow-xl';
+}
+
+function togglePreviewVisibility() {
+  gameState.previewVisible = !gameState.previewVisible;
+  document.getElementById('webcamPreviewBox').classList.toggle('hidden', !gameState.previewVisible);
+  document.getElementById('btnHidePreview').textContent = gameState.previewVisible ? '👁️ 隱藏小窗' : '👁️ 顯示小窗';
+}
+
+function onPoseResults(results) {
+  poseCanvas.width = 320;
+  poseCanvas.height = 240;
+  poseCtx.save();
+  poseCtx.scale(-1, 1);
+  poseCtx.drawImage(results.image, -320, 0, 320, 240);
+  poseCtx.restore();
+
+  if (!results.poseLandmarks) {
+    gameState.handDetectedLeft = false;
+    gameState.handDetectedRight = false;
+    return;
+  }
+
+  const lm = results.poseLandmarks;
+  const lWrist = lm[15];
+  const rWrist = lm[16];
+  const lShoulder = lm[11];
+  const rShoulder = lm[12];
+
+  const lVis = lWrist && lWrist.visibility > 0.45;
+  const rVis = rWrist && rWrist.visibility > 0.45;
+  gameState.handDetectedLeft = lVis;
+  gameState.handDetectedRight = rVis;
+
+  // 繪製鏡像手腕光點於迷你預覽窗
+  if (lVis) {
+    poseCtx.fillStyle = '#34d399';
+    poseCtx.beginPath();
+    poseCtx.arc((1 - lWrist.x) * 320, lWrist.y * 240, 8, 0, Math.PI * 2);
+    poseCtx.fill();
+  }
+  if (rVis) {
+    poseCtx.fillStyle = '#facc15';
+    poseCtx.beginPath();
+    poseCtx.arc((1 - rWrist.x) * 320, rWrist.y * 240, 8, 0, Math.PI * 2);
+    poseCtx.fill();
+  }
+
+  let rawSteer = 0;
+
+  if (gameState.driveMode === 'both' && lVis && rVis) {
+    // 鏡像後計算左右手腕連線斜率（角度）
+    const lx = 1 - lWrist.x;
+    const rx = 1 - rWrist.x;
+    const dy = rWrist.y - lWrist.y;
+    const dx = rx - lx;
+    const angleDeg = Math.atan2(dy, Math.abs(dx) < 0.05 ? 0.05 : dx) * (180 / Math.PI);
+
+    if (gameState.isCalibrating) {
+      gameState.calibSamples.push(angleDeg);
+      return;
+    }
+
+    let deltaDeg = angleDeg - gameState.neutralAngleDeg;
+    // ±5° 防手抖死區
+    if (Math.abs(deltaDeg) < 5) deltaDeg = 0;
+    else deltaDeg = deltaDeg > 0 ? deltaDeg - 5 : deltaDeg + 5;
+
+    rawSteer = Math.max(-1, Math.min(1, (deltaDeg / 32) * gameState.sensitivity));
+  } else if ((gameState.driveMode === 'left' && lVis) || (gameState.driveMode === 'right' && rVis)) {
+    const activeWrist = gameState.driveMode === 'left' ? lWrist : rWrist;
+    const mirrorX = 1 - activeWrist.x;
+    const centerShoulderX = (lShoulder && rShoulder) ? (1 - (lShoulder.x + rShoulder.x) / 2) : 0.5;
+
+    if (gameState.isCalibrating) {
+      gameState.calibSamples.push(mirrorX - centerShoulderX);
+      return;
+    }
+
+    let offset = (mirrorX - centerShoulderX) - gameState.neutralSingleX;
+    if (Math.abs(offset) < 0.04) offset = 0;
+    rawSteer = Math.max(-1, Math.min(1, (offset / 0.22) * gameState.sensitivity));
+  }
+
+  gameState.targetSteer = rawSteer;
+}
+
+function startCalibration() {
+  if (!gameState.camActive) {
+    showToast('請先開啟體感鏡頭再進行 3 秒校準！');
+    return;
+  }
+  gameState.isCalibrating = true;
+  gameState.calibSamples = [];
+  const overlay = document.getElementById('calibrationOverlay');
+  const countEl = document.getElementById('calibrationCountdown');
+  overlay.classList.remove('hidden');
+
+  let sec = 3;
+  countEl.textContent = sec;
+  const timer = setInterval(() => {
+    sec--;
+    if (sec > 0) {
+      countEl.textContent = sec;
+    } else {
+      clearInterval(timer);
+      gameState.isCalibrating = false;
+      overlay.classList.add('hidden');
+      if (gameState.calibSamples.length > 0) {
+        const avg = gameState.calibSamples.reduce((a, b) => a + b, 0) / gameState.calibSamples.length;
+        if (gameState.driveMode === 'both') gameState.neutralAngleDeg = avg;
+        else gameState.neutralSingleX = avg;
+        showToast('🎯 舒適姿勢校準完成！開始享受平順駕馭');
+      }
+    }
+  }, 1000);
+}
+
+// -------------------- 9. 旅遊明信片實景擷取與車庫邏輯 --------------------
+function captureScenicPostcard() {
+  audioEngine.playShutter();
+  const flash = document.getElementById('shutterFlash');
+  flash.style.opacity = '0.9';
+  setTimeout(() => { flash.style.opacity = '0'; }, 180);
+
+  renderer.render(scene, camera);
+  let dataUrl = '';
+  try {
+    dataUrl = renderer.domElement.toDataURL('image/jpeg', 0.82);
+  } catch (e) {}
+
+  const avgStab = gameState.stabilitySamples.length
+    ? Math.round((gameState.stabilitySamples.reduce((a, b) => a + b, 0) / gameState.stabilitySamples.length) * 100)
+    : 95;
+
+  const card = {
+    id: Date.now(),
+    sceneName: gameState.sceneType === 'alpine' ? '阿爾卑斯夕陽山谷' : '太平洋海岸公路',
+    date: new Date().toLocaleDateString('zh-TW'),
+    distance: (gameState.distanceMeters / 1000).toFixed(2) + ' km',
+    stability: avgStab + '%',
+    img: dataUrl
+  };
+
+  saveData.postcards.unshift(card);
+  if (saveData.postcards.length > 12) saveData.postcards.pop();
+  saveData.totalCoins += 10;
+  gameState.tripCoins += 10;
+  gameState.tripSpotsCount += 1;
+  persistSaveData();
+  updateUIStats();
+  showToast(`📸 拍下「${card.sceneName}」紀念明信片！獲得 +10 能量金幣`);
+}
+
+function renderPostcardsModal() {
+  const grid = document.getElementById('postcardsGrid');
+  if (saveData.postcards.length === 0) {
+    grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400 font-bold">尚未收集明信片！行駛中駛入路邊發光的「金色拍照光圈」停留 2 秒即可拍攝。</div>`;
+    return;
+  }
+  grid.innerHTML = saveData.postcards.map(c => `
+    <div class="bg-slate-950 rounded-2xl overflow-hidden border-2 border-amber-400/50 shadow-xl">
+      <div class="h-40 bg-slate-800 relative">
+        ${c.img ? `<img src="${c.img}" class="w-full h-full object-cover" alt="${c.sceneName}" />` : `<div class="w-full h-full flex items-center justify-center text-4xl">🌄</div>`}
+        <span class="absolute top-2 right-2 bg-slate-950/80 text-amber-300 text-xs font-black px-2.5 py-1 rounded-full">${c.date}</span>
+      </div>
+      <div class="p-3.5 flex items-center justify-between">
+        <div>
+          <div class="font-black text-white text-base">${c.sceneName}</div>
+          <div class="text-xs font-bold text-slate-400">里程 ${c.distance} ｜ 穩定度 ${c.stability}</div>
+        </div>
+        <span class="text-2xl">📮</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderGarageModal() {
+  document.getElementById('garageCoinsText').textContent = saveData.totalCoins;
+  const grid = document.getElementById('garageGrid');
+  grid.innerHTML = WHEEL_STYLES.map(w => {
+    const unlocked = saveData.unlockedWheels.includes(w.id);
+    const equipped = saveData.equippedWheel === w.id;
+    const btnHtml = equipped
+      ? `<button disabled class="btn-3d w-full py-2 rounded-xl font-black text-sm bg-emerald-500 text-slate-950 border-2 border-white">✅ 使用中</button>`
+      : unlocked
+        ? `<button onclick="equipWheel('${w.id}')" class="btn-3d w-full py-2 rounded-xl font-black text-sm bg-amber-400 text-slate-950 border-2 border-white">立即裝備</button>`
+        : `<button onclick="unlockWheel('${w.id}')" class="btn-3d w-full py-2 rounded-xl font-black text-sm bg-slate-800 text-amber-300 border-2 border-amber-400/60">🪙 ${w.cost} 解鎖</button>`;
+
+    return `
+      <div class="bg-slate-950/90 p-4 rounded-2xl border-2 ${equipped ? 'border-emerald-400' : 'border-white/20'} flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="inline-block w-5 h-5 rounded-full border-2 border-white" style="background:#${w.gripColor.toString(16).padStart(6, '0')}"></span>
+            <span class="font-black text-white text-base">${w.name}</span>
+          </div>
+          <p class="text-xs font-bold text-slate-400">${w.desc}</p>
+        </div>
+        ${btnHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+function unlockWheel(id) {
+  const w = WHEEL_STYLES.find(item => item.id === id);
+  if (!w) return;
+  if (saveData.totalCoins < w.cost) {
+    showToast(`🪙 能量金幣還差 ${w.cost - saveData.totalCoins} 枚，多跑幾趟就能解鎖！`);
+    return;
+  }
+  saveData.totalCoins -= w.cost;
+  saveData.unlockedWheels.push(id);
+  saveData.equippedWheel = id;
+  persistSaveData();
+  applyEquippedWheelStyle();
+  updateUIStats();
+  renderGarageModal();
+  audioEngine.playOvertake();
+  showToast(`🎉 已解鎖並裝備「${w.name}」！`);
+}
+
+function equipWheel(id) {
+  saveData.equippedWheel = id;
+  persistSaveData();
+  applyEquippedWheelStyle();
+  renderGarageModal();
+  showToast('✅ 已更換專屬方向盤樣式！');
+}
+
+// -------------------- 10. 主動畫與 3D 物理模擬循環 --------------------
+let lastTime = performance.now();
+let photoSpawnTimer = 18;
+let forkSpawnTimer = 12;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  // 無鏡頭時的鍵盤／觸控轉向輸入
+  if (!gameState.camActive || (!gameState.handDetectedLeft && !gameState.handDetectedRight)) {
+    let manual = 0;
+    if (gameState.keyLeft || gameState.touchLeft) manual -= 1;
+    if (gameState.keyRight || gameState.touchRight) manual += 1;
+    gameState.targetSteer = manual;
+  }
+
+  // 防暈眩指數移動平均（EMA）平滑濾波
+  gameState.smoothSteer += (gameState.targetSteer - gameState.smoothSteer) * Math.min(1, 7.5 * dt);
+
+  // 3D 虛擬方向盤同步旋轉與手部感應球呼吸
+  steeringWheelGroup.rotation.z = -gameState.smoothSteer * 1.15;
+  const pulse = 1 + Math.sin(now * 0.008) * 0.16;
+  leftHandOrb.visible = gameState.handDetectedLeft || gameState.keyLeft || gameState.touchLeft;
+  rightHandOrb.visible = gameState.handDetectedRight || gameState.keyRight || gameState.touchRight;
+  leftHandOrb.scale.setScalar(pulse);
+  rightHandOrb.scale.setScalar(pulse);
+
+  if (gameState.isPlaying && !gameState.isPaused) {
+    gameState.timeRemaining = Math.max(0, gameState.timeRemaining - dt);
+    if (gameState.timeRemaining <= 0) {
+      finishTrip();
+      renderer.render(scene, camera);
+      return;
+    }
+
+    const speedMap = { slow: 28, medium: 45, fast: 64 };
+    const speedRatioMap = { slow: 0.35, medium: 0.68, fast: 1.0 };
+    let speed = speedMap[gameState.speedLevel];
+
+    // 碰撞後短暫減速
+    if (gameState.speedPenaltyTimer > 0) {
+      gameState.speedPenaltyTimer -= dt;
+      speed *= 0.68;
+    }
+
+    // 進入觀光拍照光圈時自動減速至 35%，方便穩定停留 2 秒
+    const activePhoto = photoZonesPool.find(pz => !pz.completed && pz.mesh.position.z > -16 && pz.mesh.position.z < 6);
+    if (activePhoto && Math.abs(gameState.playerX - activePhoto.laneX) < 0.38) {
+      speed *= 0.35;
+    }
+
+    const dz = speed * dt;
+    gameState.roadDistance += dz;
+    gameState.distanceMeters += dz * 0.45;
+    audioEngine.updateContinuousSound(speedRatioMap[gameState.speedLevel], true);
+
+    // 速度線動態特效
+    const speedLinesEl = document.getElementById('speedLinesOverlay');
+    const targetLinesOpacity = gameState.speedLevel === 'fast' ? 0.55 : (gameState.speedLevel === 'medium' ? 0.22 : 0.05);
+    speedLinesEl.style.opacity = targetLinesOpacity.toFixed(2);
+
+    // 柏油紋理捲動與海水波光動畫
+    asphaltTex.map.offset.y -= dz * 0.055;
+    asphaltTex.bumpMap.offset.y -= dz * 0.055;
+    waterBumpTex.offset.y -= dz * 0.015;
+    waterBumpTex.offset.x = Math.sin(now * 0.0008) * 0.15;
+
+    // 緩和連續彎道曲率計算
+    const curvature = Math.sin(gameState.roadDistance * 0.0045) * 0.00018;
+
+    // 動態彎曲 3D 柏油道路與 AR 導航光帶頂點
+    const rPos = roadGeo.attributes.position;
+    const arPos = arRibbonGeo.attributes.position;
+    for (let i = 0; i < rPos.count; i++) {
+      const localZ = rPos.getZ(i);
+      const distAhead = Math.max(0, (ROAD_LENGTH / 2 - 12) - localZ);
+      const curveShift = curvature * distAhead * distAhead;
+      rPos.setX(i, roadBaseX[i] + curveShift);
+    }
+    rPos.needsUpdate = true;
+
+    for (let i = 0; i < arPos.count; i++) {
+      const localZ = arPos.getZ(i);
+      const distAhead = Math.max(0, (ROAD_LENGTH / 2 - 12) - localZ);
+      const curveShift = curvature * distAhead * distAhead;
+      arPos.setX(i, arBaseX[i] + curveShift);
+    }
+    arPos.needsUpdate = true;
+
+    // 同步彎曲左右金屬防撞護欄分段
+    for (let i = 0; i < RAIL_SEGMENTS; i++) {
+      const zPos = leftRailSegments[i].position.z;
+      const distAhead = Math.max(0, -zPos);
+      const curveShift = curvature * distAhead * distAhead;
+      leftRailSegments[i].position.x = -ROAD_WIDTH / 2 - 0.55 + curveShift;
+      rightRailSegments[i].position.x = ROAD_WIDTH / 2 + 0.55 + curveShift;
+    }
+
+    // 車輛橫向移動 + 嚴格金屬護欄碰撞反彈判定（杜絕穿牆／穿山）
+    gameState.playerX += (gameState.smoothSteer * 1.15 - curvature * 2600 + gameState.lateralVelocity) * dt;
+    gameState.lateralVelocity *= Math.pow(0.03, dt);
+
+    const GUARD_LIMIT = 0.84;
+    if (gameState.playerX <= -GUARD_LIMIT) {
+      gameState.playerX = -GUARD_LIMIT + 0.04;
+      gameState.lateralVelocity = 1.45;
+      gameState.speedPenaltyTimer = 0.45;
+      gameState.cameraShake = 0.14;
+      audioEngine.playBump();
+      spawnCollisionSparks(-ROAD_WIDTH / 2 - 0.2, 0.85, -3.2, 1);
+      showToast('💥 觸及左側金屬護欄！已安全彈回車道');
+    } else if (gameState.playerX >= GUARD_LIMIT) {
+      gameState.playerX = GUARD_LIMIT - 0.04;
+      gameState.lateralVelocity = -1.45;
+      gameState.speedPenaltyTimer = 0.45;
+      gameState.cameraShake = 0.14;
+      audioEngine.playBump();
+      spawnCollisionSparks(ROAD_WIDTH / 2 + 0.2, 0.85, -3.2, -1);
+      showToast('💥 觸及右側金屬護欄！已安全彈回車道');
+    }
+
+    gameState.stabilitySamples.push(Math.max(0, 1 - Math.abs(gameState.playerX) * 0.55));
+
+    // 相機位置、轉向傾角、懸吊呼吸與碰撞震動
+    gameState.cameraShake *= Math.pow(0.005, dt);
+    const shakeX = (Math.random() - 0.5) * gameState.cameraShake;
+    const shakeY = (Math.random() - 0.5) * gameState.cameraShake;
+
+    const roadXOffset = gameState.playerX * (ROAD_WIDTH * 0.38);
+    camera.position.x = roadXOffset + shakeX;
+    camera.position.y = 1.48 + Math.sin(now * 0.012) * 0.012 + shakeY;
+    camera.rotation.z = -gameState.smoothSteer * 0.038;
+    camera.rotation.y = -gameState.smoothSteer * 0.06;
+
+    // 更新碰撞火花粒子
+    sparkParticlesPool.forEach(p => {
+      if (p.life > 0) {
+        p.life -= dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.vy -= 14 * dt;
+        if (p.life <= 0) p.mesh.visible = false;
+      }
+    });
+
+    // 更新 AI 競速對手車隊（智慧變道、獨立車輪旋轉、車體碰撞與精彩超車獎勵）
+    let carsAheadCount = 0;
+    const playerWorldX = gameState.playerX * (ROAD_WIDTH * 0.38);
+
+    rivalCarsPool.forEach(rc => {
+      rc.laneChangeTimer -= dt;
+      if (rc.laneChangeTimer <= 0) {
+        rc.laneChangeTimer = 4.5 + Math.random() * 4;
+        const candidateLanes = [-0.54, -0.22, 0.22, 0.54];
+        rc.targetLaneX = candidateLanes[Math.floor(Math.random() * candidateLanes.length)];
+      }
+      rc.laneX += (rc.targetLaneX - rc.laneX) * Math.min(1, 2.2 * dt);
+
+      const relSpeed = speed - rc.baseSpeed;
+      rc.mesh.position.z += relSpeed * dt;
+      rc.wheels.forEach(w => { w.rotation.x -= rc.baseSpeed * dt * 1.4; });
+
+      if (rc.mesh.position.z > 24) {
+        rc.mesh.position.z = -240 - Math.random() * 90;
+        rc.overtakenAwarded = false;
+      } else if (rc.mesh.position.z < -340) {
+        rc.mesh.position.z = -120 - Math.random() * 60;
+        rc.overtakenAwarded = false;
+      }
+
+      const distAhead = Math.max(0, -rc.mesh.position.z);
+      const curveShift = curvature * distAhead * distAhead;
+      const rivalWorldX = rc.laneX * (ROAD_WIDTH * 0.38) + curveShift;
+      rc.mesh.position.x = rivalWorldX;
+      rc.mesh.rotation.y = -curvature * distAhead * 1.6;
+
+      if (rc.mesh.position.z < -1.5) carsAheadCount++;
+
+      // 精彩超車判定
+      if (!rc.overtakenAwarded && rc.mesh.position.z > 1.2 && rc.mesh.position.z < 12) {
+        rc.overtakenAwarded = true;
+        gameState.overtakeCount += 1;
+        gameState.tripCoins += 5;
+        saveData.totalCoins += 5;
+        persistSaveData();
+        audioEngine.playOvertake();
+        speedLinesEl.style.opacity = '0.85';
+        showToast(`💨 精彩超越「${rc.name}」！獲得 +5 能量金幣`);
+      }
+
+      // 嚴格車體碰撞判定
+      const dx = playerWorldX - rivalWorldX;
+      const dzCar = rc.mesh.position.z;
+      if (Math.abs(dx) < 2.05 && dzCar > -5.2 && dzCar < 0.8) {
+        const pushDir = dx >= 0 ? 1 : -1;
+        gameState.lateralVelocity = pushDir * 1.65;
+        gameState.speedPenaltyTimer = 0.5;
+        gameState.cameraShake = 0.16;
+        rc.mesh.position.z -= 1.2;
+        audioEngine.playBump();
+        spawnCollisionSparks((playerWorldX + rivalWorldX) / 2, 0.85, dzCar + 1.8, pushDir);
+        showToast(`⚡ 與「${rc.name}」發生擦撞！方向盤穩住繼續前進`);
+      }
+    });
+
+    // 更新即時名次與座艙數位時速表
+    const currentRank = 1 + carsAheadCount;
+    const rankSuffix = ['st', 'nd', 'rd', 'th', 'th'][Math.min(4, currentRank - 1)];
+    const rankDisplay = gameState.rivalCount > 0 ? `${currentRank}${rankSuffix}` : '巡航';
+    document.getElementById('hudRankText').textContent = rankDisplay;
+    document.getElementById('hudOvertakeBadge').textContent = `超車 ${gameState.overtakeCount}`;
+
+    const kmh = Math.round(
+      { slow: 38, medium: 65, fast: 92 }[gameState.speedLevel] +
+      Math.abs(gameState.smoothSteer) * 6 -
+      (gameState.speedPenaltyTimer > 0 ? 18 : 0)
+    );
+    updateSpeedometerTexture(kmh, rankDisplay);
+
+    // 移動反光柱與安全走廊自然景觀
+    reflectPostsPool.forEach(p => {
+      p.mesh.position.z += dz;
+      if (p.mesh.position.z > 12) p.mesh.position.z -= 432;
+      const distAhead = Math.max(0, -p.mesh.position.z);
+      p.mesh.position.x = p.side * (ROAD_WIDTH / 2 + 0.95) + curvature * distAhead * distAhead;
+    });
+
+    propsPool.forEach(p => {
+      p.mesh.position.z += dz;
+      if (p.mesh.position.z > 30) p.mesh.position.z -= 480;
+      const distAhead = Math.max(0, -p.mesh.position.z);
+      p.mesh.position.x = p.side * p.distFromRoad + curvature * distAhead * distAhead;
+    });
+
+    // 移動與收集能量金幣
+    coinsPool.forEach((c, idx) => {
+      c.mesh.position.z += dz;
+      c.mesh.rotation.y += 2.6 * dt;
+      if (c.mesh.position.z > 10) {
+        c.mesh.position.z -= 320;
+        c.laneX = Math.sin((gameState.roadDistance * 0.02) + idx * 0.5) * 0.52;
+        c.collected = false;
+        c.mesh.visible = true;
+      }
+      const distAhead = Math.max(0, -c.mesh.position.z);
+      c.mesh.position.x = c.laneX * (ROAD_WIDTH * 0.38) + curvature * distAhead * distAhead;
+
+      if (!c.collected && c.mesh.position.z > -2.6 && c.mesh.position.z < 1.2) {
+        if (Math.abs(c.laneX - gameState.playerX) < 0.34) {
+          c.collected = true;
+          c.mesh.visible = false;
+          gameState.tripCoins += 1;
+          saveData.totalCoins += 1;
+          persistSaveData();
+          audioEngine.playCoin();
+        }
+      }
+    });
+
+    // 觀光拍照區定時生成與 2 秒停留判定
+    photoSpawnTimer -= dt;
+    if (photoSpawnTimer <= 0) {
+      photoSpawnTimer = 38;
+      spawnPhotoZone();
+    }
+
+    const photoBox = document.getElementById('photoProgressBox');
+    const photoFill = document.getElementById('photoProgressFill');
+    let holdingAnyPhoto = false;
+
+    for (let i = photoZonesPool.length - 1; i >= 0; i--) {
+      const pz = photoZonesPool[i];
+      pz.mesh.position.z += dz;
+      const distAhead = Math.max(0, -pz.mesh.position.z);
+      pz.mesh.position.x = pz.laneX * (ROAD_WIDTH * 0.38) + curvature * distAhead * distAhead;
+
+      if (!pz.completed && pz.mesh.position.z > -16 && pz.mesh.position.z < 6) {
+        if (Math.abs(gameState.playerX - pz.laneX) < 0.38) {
+          holdingAnyPhoto = true;
+          pz.holdTime += dt;
+          photoFill.style.width = `${Math.min(100, (pz.holdTime / 2) * 100)}%`;
+          if (pz.holdTime >= 2.0) {
+            pz.completed = true;
+            scene.remove(pz.mesh);
+            photoZonesPool.splice(i, 1);
+            captureScenicPostcard();
+            continue;
+          }
+        }
+      }
+      if (pz.mesh.position.z > 20) {
+        scene.remove(pz.mesh);
+        photoZonesPool.splice(i, 1);
+      }
+    }
+    photoBox.classList.toggle('hidden', !holdingAnyPhoto);
+
+    // 岔路認知號誌定時生成與無挫敗結算
+    forkSpawnTimer -= dt;
+    if (forkSpawnTimer <= 0) {
+      forkSpawnTimer = 28;
+      spawnForkChallenge();
+    }
+
+    const forkBanner = document.getElementById('forkBanner');
+    let activeFork = null;
+    for (let i = forkSignsPool.length - 1; i >= 0; i--) {
+      const f = forkSignsPool[i];
+      f.leftBoard.position.z += dz;
+      f.rightBoard.position.z += dz;
+      const distAhead = Math.max(0, -f.leftBoard.position.z);
+      const shift = curvature * distAhead * distAhead;
+      f.leftBoard.position.x = -ROAD_WIDTH * 0.28 + shift;
+      f.rightBoard.position.x = ROAD_WIDTH * 0.28 + shift;
+
+      if (!f.resolved && f.leftBoard.position.z > -150 && f.leftBoard.position.z < -4) {
+        activeFork = f;
+      }
+      if (!f.resolved && f.leftBoard.position.z >= -4) {
+        f.resolved = true;
+        const chosenSide = gameState.playerX < 0 ? 'left' : 'right';
+        if (chosenSide === f.targetSide) {
+          gameState.tripCoins += 5;
+          saveData.totalCoins += 5;
+          persistSaveData();
+          audioEngine.playOvertake();
+          showToast(`🌟 反應超棒！成功駛向【${f.targetLabel}】+5 金幣`);
+        } else {
+          showToast(`🌿 駛入另一條風景支線，繼續愜意前進！`);
+        }
+      }
+      if (f.leftBoard.position.z > 15) {
+        scene.remove(f.leftBoard);
+        scene.remove(f.rightBoard);
+        forkSignsPool.splice(i, 1);
+      }
+    }
+
+    if (activeFork) {
+      forkBanner.classList.remove('hidden');
+      document.getElementById('forkPromptText').textContent = `請往【${activeFork.targetLabel}】方向前進！`;
+      document.getElementById('forkLeftOption').textContent = `⬅️ ${activeFork.pair.left.label}`;
+      document.getElementById('forkRightOption').textContent = `${activeFork.pair.right.label} ➡️`;
+    } else {
+      forkBanner.classList.add('hidden');
+    }
+
+    updateHUD();
+  } else {
+    audioEngine.updateContinuousSound(0, false);
+  }
+
+  renderer.render(scene, camera);
+}
+
+// -------------------- 11. HUD、設定控制與視窗管理 --------------------
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toastMessage');
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2600);
+}
+
+function updateHUD() {
+  document.getElementById('hudCoins').textContent = saveData.totalCoins;
+  document.getElementById('hudDistance').textContent = `${(gameState.distanceMeters / 1000).toFixed(2)} km`;
+  const pct = Math.min(100, ((gameState.tripDuration - gameState.timeRemaining) / gameState.tripDuration) * 100);
+  document.getElementById('hudProgressBar').style.width = `${pct}%`;
+}
+
+function updateUIStats() {
+  document.getElementById('hudCoins').textContent = saveData.totalCoins;
+  document.getElementById('hudPostcardCount').textContent = saveData.postcards.length;
+}
+
+function startJourney(useCam) {
+  document.getElementById('welcomeModal').classList.add('hidden');
+  audioEngine.init();
+  resetTrip();
+  if (useCam) toggleWebcam();
+  else showToast('🚗 旅程開始！可使用方向鍵 ⬅️ ➡️ 或右下大按鈕轉向');
+}
+
+function resetTrip() {
+  gameState.timeRemaining = gameState.tripDuration;
+  gameState.tripCoins = 0;
+  gameState.tripSpotsCount = 0;
+  gameState.overtakeCount = 0;
+  gameState.distanceMeters = 0;
+  gameState.playerX = 0;
+  gameState.lateralVelocity = 0;
+  gameState.speedPenaltyTimer = 0;
+  gameState.roadDistance = 0;
+  gameState.stabilitySamples = [];
+  photoSpawnTimer = 18;
+  forkSpawnTimer = 12;
+
+  photoZonesPool.forEach(p => scene.remove(p.mesh));
+  photoZonesPool.length = 0;
+  forkSignsPool.forEach(f => { scene.remove(f.leftBoard); scene.remove(f.rightBoard); });
+  forkSignsPool.length = 0;
+  rebuildRivalCars();
+
+  gameState.isPlaying = true;
+  gameState.isPaused = false;
+  updateHUD();
+}
+
+function finishTrip() {
+  gameState.isPlaying = false;
+  const avgStab = gameState.stabilitySamples.length
+    ? Math.round((gameState.stabilitySamples.reduce((a, b) => a + b, 0) / gameState.stabilitySamples.length) * 100)
+    : 95;
+  document.getElementById('sumDistance').textContent = `${(gameState.distanceMeters / 1000).toFixed(2)} km`;
+  document.getElementById('sumStability').textContent = `${avgStab}%`;
+  document.getElementById('sumOvertakes').textContent = `${gameState.overtakeCount} 次`;
+  document.getElementById('sumCoins').textContent = `+${gameState.tripCoins}`;
+  document.getElementById('summaryModal').classList.remove('hidden');
+  audioEngine.playOvertake();
+}
+
+function openModal(id) {
+  gameState.isPaused = true;
+  if (id === 'postcardsModal') renderPostcardsModal();
+  if (id === 'garageModal') renderGarageModal();
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+  gameState.isPaused = false;
+}
+
+function setDriveMode(mode) {
+  gameState.driveMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.className = btn.dataset.mode === mode
+      ? 'mode-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-amber-400 text-slate-950 border-white'
+      : 'mode-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30';
+  });
+}
+
+function setSpeedLevel(level) {
+  gameState.speedLevel = level;
+  document.querySelectorAll('.speed-btn').forEach(btn => {
+    btn.className = btn.dataset.speed === level
+      ? 'speed-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-amber-400 text-slate-950 border-white'
+      : 'speed-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30';
+  });
+}
+
+function setRivalCount(count) {
+  gameState.rivalCount = count;
+  document.querySelectorAll('.rival-btn').forEach(btn => {
+    btn.className = parseInt(btn.dataset.rivals, 10) === count
+      ? 'rival-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-amber-400 text-slate-950 border-white'
+      : 'rival-btn btn-3d px-2 rounded-2xl font-black text-sm md:text-base border-2 bg-slate-800 text-white border-white/30';
+  });
+  document.getElementById('hudRankBox').style.display = count > 0 ? 'flex' : 'none';
+  rebuildRivalCars();
+}
+
+function toggleForkChallenge() {
+  gameState.forkChallengeEnabled = !gameState.forkChallengeEnabled;
+  const btn = document.getElementById('btnForkToggle');
+  btn.textContent = gameState.forkChallengeEnabled ? '已開啟' : '已關閉';
+  btn.className = gameState.forkChallengeEnabled
+    ? 'btn-3d px-4 rounded-2xl font-black text-sm bg-emerald-500 text-slate-950 border-2 border-white'
+    : 'btn-3d px-4 rounded-2xl font-black text-sm bg-slate-700 text-slate-300 border-2 border-white/30';
+}
+
+function toggleAudioMute() {
+  gameState.audioMuted = !gameState.audioMuted;
+  const btn = document.getElementById('btnAudioToggle');
+  btn.textContent = gameState.audioMuted ? '已靜音' : '已開啟';
+  btn.className = !gameState.audioMuted
+    ? 'btn-3d px-4 rounded-2xl font-black text-sm bg-emerald-500 text-slate-950 border-2 border-white'
+    : 'btn-3d px-4 rounded-2xl font-black text-sm bg-slate-700 text-slate-300 border-2 border-white/30';
+}
+
+function updateSensitivity(val) {
+  gameState.sensitivity = parseFloat(val);
+  document.getElementById('sensitivityValText').textContent = `${gameState.sensitivity.toFixed(1)}x`;
+}
+
+// 鍵盤與觸控大按鈕事件監聽
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') gameState.keyLeft = true;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') gameState.keyRight = true;
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') gameState.keyLeft = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') gameState.keyRight = false;
+});
+
+function bindHoldButton(elId, prop) {
+  const el = document.getElementById(elId);
+  const onDown = (e) => { e.preventDefault(); gameState[prop] = true; };
+  const onUp = (e) => { e.preventDefault(); gameState[prop] = false; };
+  el.addEventListener('mousedown', onDown);
+  el.addEventListener('mouseup', onUp);
+  el.addEventListener('mouseleave', onUp);
+  el.addEventListener('touchstart', onDown, { passive: false });
+  el.addEventListener('touchend', onUp, { passive: false });
+  el.addEventListener('touchcancel', onUp, { passive: false });
+}
+bindHoldButton('btnTouchLeft', 'touchLeft');
+bindHoldButton('btnTouchRight', 'touchRight');
+
+// 視窗縮放自適應
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// 視窗載入完成後啟動 3D 動畫主循環
+window.onload = function () {
+  updateSpeedometerTexture(65, '1st');
+  updateUIStats();
+  requestAnimationFrame(animate);
+};
+</script>
+</body>
+</html>
