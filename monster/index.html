@@ -1622,6 +1622,64 @@
       ctx.restore();
     }
 
+    function drawTargetCircleLegacy(ctx, x, y, radius, baseColor, isIn, progress, label) {
+      ctx.save();
+      const now = performance.now();
+      const r = radius * (isIn ? 1.04 : 1 + Math.sin(now / 320) * 0.045);
+
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = isIn ? 'rgba(0, 255, 136, 0.30)' : (baseColor + '24');
+      ctx.fill();
+
+      ctx.lineWidth = isIn ? 7 : 5;
+      ctx.strokeStyle = isIn ? '#00FF88' : baseColor;
+      ctx.shadowColor = isIn ? '#00FF88' : baseColor;
+      ctx.shadowBlur = isIn ? 22 : 12;
+      if (!isIn) { ctx.setLineDash([14, 10]); ctx.lineDashOffset = -(now / 30); }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
+
+      if (progress > 0.01) {
+        ctx.beginPath();
+        ctx.arc(x, y, r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
+        ctx.lineWidth = 11;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#00FF88';
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.95)';
+      ctx.shadowBlur = 8;
+      const fs = Math.max(15, Math.floor(radius * 0.29));
+      ctx.font = `900 ${fs}px "Noto Sans TC", sans-serif`;
+
+      if (isIn && progress > 0.03) {
+        const rem = Math.max(0.1, state.holdSeconds * (1 - progress)).toFixed(1);
+        ctx.fillStyle = '#00FF88';
+        ctx.fillText('穩住 ✓', x, y - fs * 0.6);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(`${rem}s`, x, y + fs * 0.65);
+      } else {
+        ctx.fillStyle = isIn ? '#00FF88' : '#FFFFFF';
+        ctx.fillText(isIn ? '穩住 ✓' : label, x, y);
+      }
+      ctx.restore();
+    }
+
+    function drawFlowingBeamLegacy(ctx, x1, y1, x2, y2, color) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+      grad.addColorStop(0, '#00FF88'); grad.addColorStop(0.5, color); grad.addColorStop(1, '#FACC15');
+      ctx.strokeStyle = grad; ctx.lineWidth = 7; ctx.shadowColor = '#00FF88'; ctx.shadowBlur = 14;
+      ctx.setLineDash([18, 12]); ctx.lineDashOffset = -(performance.now() / 15);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.restore();
+    }
+
     function drawVirtualSkeleton(ctx, w, h, targets) {
       // 決定虛擬骨架的目標關節位置
       const sb = state.simBody;
@@ -1695,6 +1753,51 @@
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#FFFFFF';
       ctx.stroke();
+    }
+
+    /* ===== 畫布與特效輔助函式（補回遺失的程式段） ===== */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    function resizeCanvas() {
+      const box = (canvas.parentElement || canvas).getBoundingClientRect();
+      const w = Math.max(320, Math.round(box.width || 640));
+      const h = Math.max(240, Math.round(box.height || 480));
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    function getVideoCoverMetrics(video, w, h) {
+      const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+      const sc = Math.max(w / vw, h / vh);
+      const dw = vw * sc, dh = vh * sc;
+      return { dw, dh, offsetX: (w - dw) / 2, offsetY: (h - dh) / 2 };
+    }
+    function lmToCanvas(lm, m, mirrored) {
+      const x = m.offsetX + lm.x * m.dw, y = m.offsetY + lm.y * m.dh;
+      return { x: mirrored ? (m.dw + 2 * m.offsetX) - x : x, y };
+    }
+    function spawnRipple(x, y, color) { state.ripples.push({ x, y, r: 12, life: 1, color }); }
+    function spawnEnergyBall(startX, startY, toX, toY, color) { state.energyBalls.push({ startX, startY, toX, toY, t: 0, color }); }
+    function spawnFloatingText(x, y, text, color, size = 30) {
+      if (!state.floatingTexts) state.floatingTexts = [];
+      state.floatingTexts.push({ x, y, text, color, size, vy: -60, life: 1.4 });
+    }
+    function drawGuideArrow(ctx, from, tx, ty, color) {
+      const ang = Math.atan2(ty - from.y, tx - from.x);
+      const dist = Math.hypot(tx - from.x, ty - from.y);
+      if (dist < 30) return;
+      const ex = from.x + Math.cos(ang) * Math.min(dist - 20, 160), ey = from.y + Math.sin(ang) * Math.min(dist - 20, 160);
+      ctx.save();
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.setLineDash([10, 10]); ctx.lineDashOffset = -(performance.now() / 25);
+      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(ex + Math.cos(ang) * 18, ey + Math.sin(ang) * 18);
+      ctx.lineTo(ex + Math.cos(ang + 2.5) * 16, ey + Math.sin(ang + 2.5) * 16);
+      ctx.lineTo(ex + Math.cos(ang - 2.5) * 16, ey + Math.sin(ang - 2.5) * 16);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
 
     /* =========================================================================
@@ -1790,6 +1893,12 @@
             playerJoints.push(drawVirtualSkeleton(ctx, w, h, targets));
           } else {
             const p1Hand = state.simHoldP1 ? { x: state.p1TargetPos.x * w, y: state.p1TargetPos.y * h } : { x: w * 0.25, y: h * 0.75 };
+            const p2Hand = state.simHoldP2 ? { x: state.p2TargetPos.x * w, y: state.p2TargetPos.y * h } : { x: w * 0.75, y: h * 0.75 };
+            playerJoints.push({ leftHand: p1Hand, rightHand: null });
+            playerJoints.push({ leftHand: p2Hand, rightHand: null });
+          }
+        }
+
         // 繪製主題環境背景粒子（低透明度，絕不遮擋骨架與目標圈）
         if (state.mode === 'adventure') {
           renderAmbientTheme(ctx, dt, w, h, STAGES[state.stageIndex].id);
