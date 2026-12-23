@@ -6,5 +6,8 @@
 - `sound/`：大聲公集氣大作戰
 - `monster/`：元氣怪獸大冒險
 - `star/`：超級體感大冒險：星光王國
+- `road/`：夢想公路：3D 寫實體感競速
+- `raiden/`：雷電聲波戰機
+- `summit/`：巔峰對戰：極速環島與聲音魔法師
 
 網址：https://lyy790123-ai.github.io/Lyyang/
