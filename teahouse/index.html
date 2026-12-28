@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>秘境茶屋：光影採擷</title>
+  <style>
+    :root {
+      --bg-dark: #070b14; --panel-bg: rgba(12, 18, 30, 0.9);
+      --gold: #f5b942; --tea-green: #4ade80; --sakura: #f472b6;
+      --text-main: #ffffff; --text-sub: #cbd5e1;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background-color: var(--bg-dark); color: var(--text-main);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #webcamVideo { display: none; }
+    .top-bar {
+      position: fixed; top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      pointer-events: none; z-index: 10;
+    }
+    .stat-card {
+      background: var(--panel-bg); border: 2px solid var(--gold); border-radius: 16px;
+      padding: 10px 18px; pointer-events: auto; display: flex; gap: 18px; align-items: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.75);
+    }
+    .stat-item { display: flex; flex-direction: column; align-items: center; }
+    .stat-label { font-size: 13px; color: var(--text-sub); font-weight: 600; }
+    .stat-value { font-size: 24px; font-weight: 800; color: var(--gold); line-height: 1.2; }
+    .controls-top { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-ui {
+      background: #111827; color: #ffffff; border: 2px solid var(--gold); border-radius: 12px;
+      padding: 10px 14px; font-size: 15px; font-weight: 700; cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .btn-ui:hover { background: #1f2937; }
+    .btn-ui:active { transform: scale(0.96); }
+    .btn-ui.active { background: var(--gold); color: #070b14; }
+    .btn-cam { border-color: var(--tea-green); }
+    .btn-cam.on { background: #064e3b; color: #ecfdf5; border-color: #6ee7b7; }
+    #toastMessage {
+      position: fixed; top: 94px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.94); border: 2px solid var(--tea-green); color: #f0fdf4;
+      padding: 10px 24px; border-radius: 999px; font-size: 18px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.35s ease, transform 0.35s ease;
+      z-index: 15; text-align: center; max-width: 90vw; box-shadow: 0 0 24px rgba(74, 222, 128, 0.3);
+    }
+    #toastMessage.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .bottom-hint {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: var(--panel-bg); border: 2px solid #334155; border-radius: 999px;
+      padding: 8px 20px; font-size: 15px; font-weight: 600; color: var(--text-sub);
+      z-index: 10; pointer-events: none; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(3, 6, 14, 0.9);
+      display: flex; align-items: center; justify-content: center; z-index: 30; padding: 18px;
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      background: #0b1120; border: 3px solid var(--gold); border-radius: 24px;
+      max-width: 540px; width: 100%; padding: 26px; text-align: center;
+      box-shadow: 0 0 40px rgba(245, 185, 66, 0.22); max-height: 92vh; overflow-y: auto;
+    }
+    .modal h1, .modal h2 { margin: 0 0 10px 0; color: var(--gold); }
+    .modal p { font-size: 16px; line-height: 1.6; color: var(--text-sub); margin: 0 0 18px 0; }
+    .setting-block {
+      background: #111827; border: 1px solid #334155; border-radius: 14px;
+      padding: 12px 14px; margin-bottom: 14px; text-align: left;
+    }
+    .setting-title { font-size: 14px; font-weight: 700; color: var(--gold); margin-bottom: 8px; display: block; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-group .btn-ui { flex: 1; min-width: 100px; padding: 8px 10px; font-size: 14px; }
+    .btn-primary {
+      width: 100%; background: var(--gold); color: #070b14; border: none;
+      border-radius: 16px; padding: 15px; font-size: 20px; font-weight: 900; cursor: pointer; margin-top: 8px;
+    }
+    .btn-primary:hover { background: #fcd34d; }
+    .summary-box {
+      background: #111827; border: 2px solid var(--tea-green); border-radius: 16px;
+      padding: 16px; margin: 16px 0; text-align: left; font-size: 16px; line-height: 1.8; color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <video id="webcamVideo" autoplay playsinline muted></video>
+  <canvas id="gameCanvas"></canvas>
+  <div class="top-bar">
+    <div class="stat-card">
+      <div class="stat-item"><span class="stat-label">採擷茶葉</span><span class="stat-value" id="leafCountVal">0</span></div>
+      <div class="stat-item"><span class="stat-label">連續專注</span><span class="stat-value" id="streakVal">0</span></div>
+    </div>
+    <div class="controls-top">
+      <button class="btn-ui btn-cam" id="btnCamToggle">開啟鏡頭體感</button>
+      <button class="btn-ui" id="btnSummary">今日茶席小結</button>
+      <button class="btn-ui" id="btnSettings">難度與範圍</button>
+    </div>
+  </div>
+  <div id="toastMessage">輕輕伸手揮動或滑過螢幕，接住飄落的金芽茶葉吧</div>
+  <div class="bottom-hint" id="bottomHint">目前模式：觸控／滑鼠滑過採擷（可點右上角開啟鏡頭體感）</div>
+  <div class="overlay" id="settingsOverlay">
+    <div class="modal">
+      <h1>秘境茶屋：光影採擷</h1>
+      <p>在靜謐的夜色茶屋裡，透過<strong>揮手體感</strong>或<strong>手指／滑鼠滑過</strong>，輕柔接住飄落的金芽茶葉與秘境櫻瓣。</p>
+      <div class="setting-block">
+        <span class="setting-title">1. 飄落節奏</span>
+        <div class="btn-group" id="speedGroup">
+          <button class="btn-ui active" data-speed="slow">舒壓慢步</button>
+          <button class="btn-ui" data-speed="normal">標準節奏</button>
+          <button class="btn-ui" data-speed="fast">靈活挑戰</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <span class="setting-title">2. 活動範圍（坐著也能輕鬆玩）</span>
+        <div class="btn-group" id="zoneGroup">
+          <button class="btn-ui active" data-zone="full">全畫面伸展</button>
+          <button class="btn-ui" data-zone="upper">上半部舉手</button>
+          <button class="btn-ui" data-zone="center">中央友善區</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <span class="setting-title">3. 專注模式</span>
+        <div class="btn-group" id="cogGroup">
+          <button class="btn-ui active" data-cog="free">自由採擷（全部都接）</button>
+          <button class="btn-ui" data-cog="filter">專注篩選（放過小枯枝）</button>
+        </div>
+      </div>
+      <button class="btn-primary" id="btnStartGame">進入秘境茶屋</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="summaryOverlay">
+    <div class="modal">
+      <h2>今日茶席小結</h2>
+      <div class="summary-box" id="summaryText"></div>
+      <button class="btn-primary" id="btnCopySummary">一鍵複製紀錄文字</button>
+      <button class="btn-ui" id="btnCloseSummary" style="width:100%; margin-top:10px;">繼續採擷</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const video = document.getElementById('webcamVideo');
+    const motionW = 64, motionH = 48;
+    const motionCanvas = document.createElement('canvas');
+    motionCanvas.width = motionW; motionCanvas.height = motionH;
+    const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+    let prevFrameData = null;
+
+    let W = window.innerWidth, H = window.innerHeight;
+    function resize() { W = window.innerWidth; H = window.innerHeight; canvas.width = W; canvas.height = H; }
+    window.addEventListener('resize', resize); resize();
+
+    const SPEEDS = {
+      slow:   { vy: 55,  spawnRate: 1.8,  label: '舒壓慢步' },
+      normal: { vy: 95,  spawnRate: 1.25, label: '標準節奏' },
+      fast:   { vy: 145, spawnRate: 0.85, label: '靈活挑戰' }
+    };
+    const ZONES = {
+      full:   { minX: 0.12, maxX: 0.88, maxY: 0.85, label: '全畫面伸展' },
+      upper:  { minX: 0.15, maxX: 0.85, maxY: 0.55, label: '上半部舉手' },
+      center: { minX: 0.28, maxX: 0.72, maxY: 0.78, label: '中央友善區' }
+    };
+    let currentSpeed = 'slow', currentZone = 'full', currentCog = 'free';
+    let leafCount = 0, sakuraCount = 0, streak = 0, bestStreak = 0, startTime = Date.now();
+    let camActive = false, camStream = null, isPaused = true;
+
+    const PRAISES = [
+      "動作好流暢，茶香越來越濃了！",
+      "這一下伸展非常漂亮，繼續保持！",
+      "專注力很棒，又採到一片珍貴茶葉！",
+      "手眼協調得真好，茶屋充滿溫暖光影！"
+    ];
+
+    let audioCtx = null;
+    const NOTES = [329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+    function initAudio() {
+      if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; audioCtx = new AC(); }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playCatchSound(type) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      if (type === 'twig') {
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(190, now); osc.frequency.exponentialRampToValueAtTime(130, now + 0.15);
+        gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      } else {
+        const freq = type === 'sakura' ? 659.25 : NOTES[Math.floor(Math.random() * NOTES.length)];
+        osc.type = 'sine'; osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now); gain.gain.exponentialRampToValueAtTime(0.11, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      }
+      osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.7);
+    }
+
+    let pointer = { x: -999, y: -999, active: false };
+    let motionPoints = [];
+    async function toggleCamera() {
+      initAudio();
+      const btn = document.getElementById('btnCamToggle');
+      const hint = document.getElementById('bottomHint');
+      if (camActive) {
+        if (camStream) camStream.getTracks().forEach(t => t.stop());
+        camActive = false; prevFrameData = null; motionPoints = [];
+        btn.textContent = '開啟鏡頭體感'; btn.classList.remove('on');
+        hint.textContent = '目前模式：觸控／滑鼠滑過採擷（可點右上角開啟鏡頭體感）';
+        showToast('已切換回觸控／滑鼠模式'); return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 } });
+        video.srcObject = camStream; await video.play();
+        camActive = true; btn.textContent = '鏡頭體感運作中'; btn.classList.add('on');
+        hint.textContent = '目前模式：鏡頭體感揮手採擷（同時支援觸控／滑鼠）';
+        showToast('鏡頭已開啟！舉起雙手在畫面中揮動即可採擷');
+      } catch (e) { showToast('未偵測到鏡頭，已自動維持觸控／滑鼠模式'); }
+    }
+
+    function detectMotion() {
+      motionPoints = [];
+      if (!camActive || video.readyState < 2) return;
+      motionCtx.save(); motionCtx.scale(-1, 1); motionCtx.drawImage(video, -motionW, 0, motionW, motionH); motionCtx.restore();
+      const frame = motionCtx.getImageData(0, 0, motionW, motionH).data;
+      if (prevFrameData) {
+        for (let y = 0; y < motionH; y += 2) {
+          for (let x = 0; x < motionW; x += 2) {
+            const idx = (y * motionW + x) * 4;
+            const diff = Math.abs(frame[idx] - prevFrameData[idx]) + Math.abs(frame[idx+1] - prevFrameData[idx+1]) + Math.abs(frame[idx+2] - prevFrameData[idx+2]);
+            if (diff > 85) motionPoints.push({ x: (x / motionW) * W, y: (y / motionH) * H });
+          }
+        }
+      }
+      prevFrameData = new Uint8ClampedArray(frame);
+    }
+
+    function updatePointer(clientX, clientY) { pointer.x = clientX; pointer.y = clientY; pointer.active = true; }
+    canvas.addEventListener('mousemove', e => updatePointer(e.clientX, e.clientY));
+    canvas.addEventListener('mousedown', e => { initAudio(); updatePointer(e.clientX, e.clientY); });
+    canvas.addEventListener('touchstart', e => { initAudio(); if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    canvas.addEventListener('touchmove', e => { if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    canvas.addEventListener('touchend', () => { pointer.active = false; });
+
+    let items = [], particles = [], spawnTimer = 0;
+    function spawnItem() {
+      const z = ZONES[currentZone];
+      const x = (z.minX + Math.random() * (z.maxX - z.minX)) * W;
+      let type = 'leaf'; const r = Math.random();
+      if (currentCog === 'filter' && r < 0.22) type = 'twig';
+      else if (r > 0.78) type = 'sakura';
+      items.push({ x, y: -40, baseX: x, type, radius: type === 'twig' ? 30 : 38, swayPhase: Math.random() * Math.PI * 2, swayAmp: Math.random() * 28 + 16, rot: Math.random() * Math.PI * 2, rotSpeed: (Math.random() - 0.5) * 1.4 });
+    }
+    function spawnBurst(x, y, color, count = 18) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, sp = Math.random() * 4 + 1.2;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: Math.random() * 3.5 + 1.5, life: 1, decay: 0.022, color });
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastMessage'); el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+    function bindGroup(groupId, attr, callback) {
+      document.querySelectorAll(`#${groupId} .btn-ui`).forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll(`#${groupId} .btn-ui`).forEach(b => b.classList.remove('active'));
+          btn.classList.add('active'); callback(btn.dataset[attr]);
+        });
+      });
+    }
+    bindGroup('speedGroup', 'speed', v => currentSpeed = v);
+    bindGroup('zoneGroup', 'zone', v => currentZone = v);
+    bindGroup('cogGroup', 'cog', v => currentCog = v);
+
+    document.getElementById('btnStartGame').addEventListener('click', () => {
+      initAudio(); isPaused = false; document.getElementById('settingsOverlay').classList.add('hidden');
+      showToast('茶屋開張！輕輕揮手或滑動接住發光茶葉');
+    });
+    document.getElementById('btnSettings').addEventListener('click', () => { isPaused = true; document.getElementById('settingsOverlay').classList.remove('hidden'); });
+    document.getElementById('btnCamToggle').addEventListener('click', toggleCamera);
+    document.getElementById('btnSummary').addEventListener('click', () => {
+      isPaused = true;
+      const mins = Math.max(1, Math.round((Date.now() - startTime) / 60000));
+      const modeName = `${SPEEDS[currentSpeed].label} / ${ZONES[currentZone].label}`;
+      const summaryStr =
+        `【秘境茶屋：今日遊玩小結】\n` +
+        `• 遊玩模式：${modeName}\n` +
+        `• 總計採擷：${leafCount} 片茶葉（含 ${sakuraCount} 瓣秘境櫻花）\n` +
+        `• 最高連續專注：${bestStreak} 次\n` +
+        `• 互動時間：約 ${mins} 分鐘\n` +
+        `• 亮眼表現：全程流暢接葉，茶香滿滿，表現非常出色！`;
+      document.getElementById('summaryText').innerText = summaryStr;
+      document.getElementById('summaryOverlay').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSummary').addEventListener('click', () => { isPaused = false; document.getElementById('summaryOverlay').classList.add('hidden'); });
+    document.getElementById('btnCopySummary').addEventListener('click', () => {
+      const text = document.getElementById('summaryText').innerText;
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('已複製今日紀錄！'));
+    });
+
+    function drawItem(it) {
+      ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.rot);
+      if (it.type === 'leaf') {
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 42);
+        g.addColorStop(0, 'rgba(74, 222, 128, 0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 42, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, -24); ctx.quadraticCurveTo(22, -4, 0, 24); ctx.quadraticCurveTo(-22, -4, 0, -24);
+        ctx.fillStyle = '#4ade80'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fef08a'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(0, 20); ctx.strokeStyle = '#dcfce7'; ctx.stroke();
+      } else if (it.type === 'sakura') {
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 44);
+        g.addColorStop(0, 'rgba(244, 114, 182, 0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, -22); ctx.bezierCurveTo(24, -18, 22, 18, 0, 22); ctx.bezierCurveTo(-22, 18, -24, -18, 0, -22);
+        ctx.fillStyle = '#f9a8d4'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-20, -10); ctx.lineTo(20, 12); ctx.moveTo(2, 1); ctx.lineTo(14, -14); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, '#050812'); bgGrad.addColorStop(0.65, '#0c1626'); bgGrad.addColorStop(1, '#121c29');
+      ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, W, H);
+
+      if (camActive && video.readyState >= 2) {
+        ctx.save(); ctx.globalAlpha = 0.28; ctx.scale(-1, 1); ctx.drawImage(video, -W, 0, W, H); ctx.restore();
+        detectMotion();
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
+        motionPoints.forEach(pt => { ctx.beginPath(); ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2); ctx.fill(); });
+      }
+      ctx.strokeStyle = 'rgba(245, 185, 66, 0.16)'; ctx.lineWidth = 4; ctx.strokeRect(10, 10, W - 20, H - 20);
+      if (pointer.active) {
+        const pg = ctx.createRadialGradient(pointer.x, pointer.y, 5, pointer.x, pointer.y, 44);
+        pg.addColorStop(0, 'rgba(254, 240, 138, 0.65)'); pg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 44, 0, Math.PI * 2); ctx.fill();
+      }
+
+      if (!isPaused) {
+        const cfg = SPEEDS[currentSpeed], z = ZONES[currentZone];
+        spawnTimer += dt;
+        if (spawnTimer >= cfg.spawnRate) { spawnTimer = 0; spawnItem(); }
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          it.y += cfg.vy * dt; it.swayPhase += dt * 1.8;
+          it.x = it.baseX + Math.sin(it.swayPhase) * it.swayAmp; it.rot += it.rotSpeed * dt;
+          let caught = false;
+          if (pointer.active && Math.hypot(pointer.x - it.x, pointer.y - it.y) < it.radius + 26) caught = true;
+          if (!caught && camActive && motionPoints.length > 0) {
+            for (let m = 0; m < motionPoints.length; m++) {
+              if (Math.hypot(motionPoints[m].x - it.x, motionPoints[m].y - it.y) < it.radius + 22) { caught = true; break; }
+            }
+          }
+          if (caught) {
+            if (it.type === 'twig') {
+              playCatchSound('twig'); spawnBurst(it.x, it.y, '#94a3b8', 10);
+              streak = 0; document.getElementById('streakVal').textContent = streak;
+              showToast('這根小枯枝留給大地滋養喔，繼續找發光茶葉！');
+            } else {
+              leafCount++; if (it.type === 'sakura') sakuraCount++;
+              streak++; if (streak > bestStreak) bestStreak = streak;
+              document.getElementById('leafCountVal').textContent = leafCount;
+              document.getElementById('streakVal').textContent = streak;
+              playCatchSound(it.type);
+              spawnBurst(it.x, it.y, it.type === 'sakura' ? '#f9a8d4' : '#fef08a', 20);
+              if (leafCount % 5 === 0) showToast(PRAISES[(leafCount / 5 - 1) % PRAISES.length]);
+            }
+            items.splice(i, 1); continue;
+          }
+          if (it.y > H * z.maxY + 40) { items.splice(i, 1); continue; }
+          drawItem(it);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
