@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星夜迴轉壽司：黃金主廚</title>
+  <style>
+    :root {
+      --bg-dark: #070b16; --panel-bg: rgba(12, 18, 34, 0.92);
+      --gold: #fbbf24; --salmon: #fb7185; --mint: #4ade80;
+      --text-main: #ffffff; --text-sub: #cbd5e1;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-dark); color: var(--text-main);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+    .top-bar {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      pointer-events: none; z-index: 10;
+    }
+    .stat-card {
+      background: var(--panel-bg); border: 2px solid var(--gold); border-radius: 16px;
+      padding: 10px 18px; pointer-events: auto; display: flex; gap: 18px; align-items: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.8);
+    }
+    .stat-item { display: flex; flex-direction: column; align-items: center; }
+    .stat-label { font-size: 13px; color: var(--text-sub); font-weight: 700; }
+    .stat-value { font-size: 25px; font-weight: 900; color: var(--gold); line-height: 1.2; }
+    .controls-top { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-ui {
+      background: #111827; color: #ffffff; border: 2px solid var(--gold); border-radius: 12px;
+      padding: 10px 14px; font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+    .btn-ui:active { transform: scale(0.95); }
+    .btn-ui.active { background: var(--gold); color: #070b16; }
+    #toastMessage {
+      position: fixed; top: 90px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.95); border: 2px solid var(--gold); color: #fffbeb;
+      padding: 10px 24px; border-radius: 999px; font-size: 18px; font-weight: 800;
+      opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 15; text-align: center; max-width: 92vw;
+    }
+    #toastMessage.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .fever-banner {
+      position: fixed; top: 145px; left: 50%; transform: translateX(-50%);
+      background: linear-gradient(90deg, #d97706, #fde047, #d97706); color: #070b16;
+      padding: 8px 26px; border-radius: 999px; font-size: 20px; font-weight: 900;
+      z-index: 14; display: none; box-shadow: 0 0 30px rgba(251, 191, 36, 0.8);
+    }
+    .fever-banner.show { display: block; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(4, 7, 15, 0.92);
+      display: flex; align-items: center; justify-content: center; z-index: 30; padding: 18px;
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      background: #0b1120; border: 3px solid var(--gold); border-radius: 24px;
+      max-width: 540px; width: 100%; padding: 26px; text-align: center;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal h1, .modal h2 { margin: 0 0 10px 0; color: var(--gold); }
+    .modal p { font-size: 16px; line-height: 1.6; color: var(--text-sub); margin: 0 0 18px 0; }
+    .setting-block { background: #111827; border: 1px solid #334155; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; text-align: left; }
+    .setting-title { font-size: 14px; font-weight: 800; color: var(--gold); margin-bottom: 8px; display: block; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-group .btn-ui { flex: 1; min-width: 100px; padding: 8px 10px; font-size: 14px; }
+    .btn-primary {
+      width: 100%; background: var(--gold); color: #070b16; border: none;
+      border-radius: 16px; padding: 15px; font-size: 20px; font-weight: 900; cursor: pointer; margin-top: 8px;
+    }
+    .summary-box {
+      background: #111827; border: 2px solid var(--mint); border-radius: 16px;
+      padding: 16px; margin: 16px 0; text-align: left; font-size: 16px; line-height: 1.8; color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div class="top-bar">
+    <div class="stat-card">
+      <div class="stat-item"><span class="stat-label">美味上菜</span><span class="stat-value" id="servedVal">0</span></div>
+      <div class="stat-item"><span class="stat-label">黃金連擊</span><span class="stat-value" id="comboVal">0</span></div>
+    </div>
+    <div class="controls-top">
+      <button class="btn-ui" id="btnSound">音效：開</button>
+      <button class="btn-ui" id="btnSummary">今日主廚小結</button>
+      <button class="btn-ui" id="btnSettings">店面設定</button>
+    </div>
+  </div>
+  <div id="toastMessage">點擊迴轉台上的壽司，端給想吃的可愛動物顧客吧！</div>
+  <div class="fever-banner" id="feverBanner">★ 黃金主廚 FEVER TIME！全盤加倍 ★</div>
+  <div class="overlay" id="settingsOverlay">
+    <div class="modal">
+      <h1>星夜迴轉壽司：黃金主廚</h1>
+      <p>深夜星光壽司屋開張！看看柴犬、三花貓、企鵝與水豚君想吃什麼，點擊輸送帶上對應的壽司端給他們。<br>連續上菜 5 盤就會觸發<strong>黃金主廚狂熱時間</strong>喔！</p>
+      <div class="setting-block">
+        <span class="setting-title">1. 輸送帶速度</span>
+        <div class="btn-group" id="speedGroup">
+          <button class="btn-ui active" data-speed="slow">悠閒慢轉</button>
+          <button class="btn-ui" data-speed="normal">標準營業</button>
+          <button class="btn-ui" data-speed="fast">熱鬧高峰</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <span class="setting-title">2. 同時顧客數</span>
+        <div class="btn-group" id="seatGroup">
+          <button class="btn-ui active" data-seat="1">輕鬆單客（專注 1 位）</button>
+          <button class="btn-ui" data-seat="3">熱鬧滿座（同時 3 位）</button>
+        </div>
+      </div>
+      <button class="btn-primary" id="btnStartGame">掛上暖簾開張！</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="summaryOverlay">
+    <div class="modal">
+      <h2>今日主廚小結</h2>
+      <div class="summary-box" id="summaryText"></div>
+      <button class="btn-primary" id="btnCopySummary">一鍵複製紀錄文字</button>
+      <button class="btn-ui" id="btnCloseSummary" style="width:100%; margin-top:10px;">繼續營業</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = window.innerWidth, H = window.innerHeight;
+    function resize() { W = window.innerWidth; H = window.innerHeight; canvas.width = W; canvas.height = H; }
+    window.addEventListener('resize', resize); resize();
+
+    const SUSHI_TYPES = [
+      { id: 'salmon', name: '鮭魚握壽司', color: '#fb7185', accent: '#ffe4e6', tag: '鮭' },
+      { id: 'tamago', name: '玉子燒壽司', color: '#facc15', accent: '#1e293b', tag: '玉' },
+      { id: 'shrimp', name: '鮮蝦壽司',   color: '#fb923c', accent: '#ffffff', tag: '蝦' },
+      { id: 'tuna',   name: '鮪魚握壽司', color: '#ef4444', accent: '#fecaca', tag: '鮪' },
+      { id: 'maki',   name: '海苔小捲',   color: '#22c55e', accent: '#0f172a', tag: '捲' }
+    ];
+    const ANIMALS = [
+      { name: '柴犬',   body: '#f59e0b', ear: '#d97706', cheek: '#fda4af' },
+      { name: '三花貓', body: '#f8fafc', ear: '#fb923c', cheek: '#f9a8d4' },
+      { name: '小企鵝', body: '#38bdf8', ear: '#0284c7', cheek: '#fde047' },
+      { name: '水豚君', body: '#a16207', ear: '#713f12', cheek: '#fdba74' }
+    ];
+    const SPEEDS = {
+      slow:   { vx: 72,  label: '悠閒慢轉' },
+      normal: { vx: 115, label: '標準營業' },
+      fast:   { vx: 165, label: '熱鬧高峰' }
+    };
+
+    let currentSpeed = 'slow', seatCount = 1, soundOn = true, isPaused = true;
+    let served = 0, goldenServed = 0, combo = 0, bestCombo = 0, feverTime = 0, startTime = Date.now();
+    let customers = [], plates = [], particles = [], floatTexts = [];
+
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; audioCtx = new AC(); }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(type) {
+      if (!soundOn || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const notes = type === 'fever' ? [523.25, 659.25, 783.99, 1046.5] : type === 'good' ? [440, 587.33] : [261.63];
+      notes.forEach((f, i) => {
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.type = type === 'soft' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, now + i * 0.06);
+        g.gain.setValueAtTime(0.001, now + i * 0.06);
+        g.gain.exponentialRampToValueAtTime(type === 'soft' ? 0.07 : 0.13, now + i * 0.06 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + 0.35);
+        osc.connect(g); g.connect(audioCtx.destination); osc.start(now + i * 0.06); osc.stop(now + i * 0.06 + 0.4);
+      });
+    }
+
+    function createCustomer(slotIndex) {
+      const animal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
+      const want = SUSHI_TYPES[Math.floor(Math.random() * SUSHI_TYPES.length)];
+      return { slotIndex, animal, want, happyTimer: 0, blinkPhase: Math.random() * 6 };
+    }
+
+    function setupSeats() {
+      customers = [];
+      for (let i = 0; i < seatCount; i++) customers.push(createCustomer(i));
+    }
+
+    function spawnPlate(startX) {
+      // 確保輸送帶上高機率出現目前顧客想吃的壽司
+      let sushi;
+      if (customers.length > 0 && Math.random() < 0.58) {
+        sushi = customers[Math.floor(Math.random() * customers.length)].want;
+      } else {
+        sushi = SUSHI_TYPES[Math.floor(Math.random() * SUSHI_TYPES.length)];
+      }
+      plates.push({
+        x: startX,
+        sushi,
+        isGolden: Math.random() < 0.18 || feverTime > 0,
+        radius: 48
+      });
+    }
+
+    function initPlates() {
+      plates = [];
+      const spacing = Math.max(155, W / 6);
+      for (let x = 0; x < W + spacing * 2; x += spacing) spawnPlate(x);
+    }
+
+    function spawnBurst(x, y, color) {
+      for (let i = 0; i < 20; i++) {
+        const a = Math.random() * Math.PI * 2, sp = Math.random() * 5 + 1.5;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: Math.random() * 4 + 1.5, life: 1, decay: 0.026, color });
+      }
+    }
+
+    function getBeltY() { return H * 0.72; }
+
+    function handleTap(clientX, clientY) {
+      initAudio();
+      if (isPaused) return;
+      const beltY = getBeltY();
+      // 寬鬆判定：尋找最近的盤子
+      let hitIdx = -1, bestD = 72;
+      for (let i = 0; i < plates.length; i++) {
+        const d = Math.hypot(clientX - plates[i].x, clientY - beltY);
+        if (d < bestD) { bestD = d; hitIdx = i; }
+      }
+      if (hitIdx === -1) return;
+
+      const p = plates[hitIdx];
+      // 檢查是否有顧客想吃這款壽司（Fever 時任何壽司都算完美上菜！）
+      let matchCustomer = customers.find(c => c.want.id === p.sushi.id);
+      if (!matchCustomer && feverTime > 0 && customers.length > 0) matchCustomer = customers[0];
+
+      if (matchCustomer) {
+        const pts = (p.isGolden || feverTime > 0) ? 2 : 1;
+        served += pts;
+        if (p.isGolden) goldenServed++;
+        combo++;
+        if (combo > bestCombo) bestCombo = combo;
+
+        document.getElementById('servedVal').textContent = served;
+        document.getElementById('comboVal').textContent = combo;
+
+        matchCustomer.happyTimer = 1.2;
+        const cx = getCustomerX(matchCustomer.slotIndex);
+        spawnBurst(p.x, beltY, p.isGolden ? '#fde047' : '#4ade80');
+        spawnBurst(cx, H * 0.36, '#fde047');
+        floatTexts.push({ x: p.x, y: beltY - 35, text: p.isGolden ? '黃金雙倍 +2！' : '好吃 +1！', color: '#fde047', life: 1 });
+
+        if (combo > 0 && combo % 5 === 0 && feverTime <= 0) {
+          feverTime = 10;
+          playTone('fever');
+          showToast('太強了！啟動 10 秒「黃金主廚 FEVER TIME」，全盤美味加倍！');
+        } else {
+          playTone('good');
+        }
+
+        // 換下一位想吃的壽司
+        matchCustomer.want = SUSHI_TYPES[Math.floor(Math.random() * SUSHI_TYPES.length)];
+        plates.splice(hitIdx, 1);
+      } else {
+        // PBS 溫和回應：不扣分、不生氣
+        playTone('soft');
+        const wantName = customers[0] ? customers[0].want.name : '壽司';
+        showToast(`這盤也好吃！不過客人現在最想吃「${wantName}」喔！`);
+        floatTexts.push({ x: p.x, y: beltY - 35, text: '再找找看喔', color: '#cbd5e1', life: 1 });
+      }
+    }
+
+    canvas.addEventListener('mousedown', e => handleTap(e.clientX, e.clientY));
+    canvas.addEventListener('touchstart', e => {
+      e.preventDefault();
+      if (e.touches[0]) handleTap(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    function getCustomerX(slotIdx) {
+      if (seatCount === 1) return W / 2;
+      return W * (0.22 + slotIdx * 0.28);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastMessage'); el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+    function bindGroup(id, attr, cb) {
+      document.querySelectorAll(`#${id} .btn-ui`).forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll(`#${id} .btn-ui`).forEach(b => b.classList.remove('active'));
+          btn.classList.add('active'); cb(btn.dataset[attr]);
+        });
+      });
+    }
+    bindGroup('speedGroup', 'speed', v => currentSpeed = v);
+    bindGroup('seatGroup', 'seat', v => { seatCount = Number(v); setupSeats(); });
+
+    document.getElementById('btnSound').addEventListener('click', e => { soundOn = !soundOn; e.target.textContent = soundOn ? '音效：開' : '音效：關'; });
+    document.getElementById('btnStartGame').addEventListener('click', () => {
+      initAudio(); isPaused = false; setupSeats(); initPlates();
+      document.getElementById('settingsOverlay').classList.add('hidden');
+      showToast('星夜壽司屋開張！點擊輸送帶上的壽司上菜吧');
+    });
+    document.getElementById('btnSettings').addEventListener('click', () => { isPaused = true; document.getElementById('settingsOverlay').classList.remove('hidden'); });
+    document.getElementById('btnSummary').addEventListener('click', () => {
+      isPaused = true;
+      const mins = Math.max(1, Math.round((Date.now() - startTime) / 60000));
+      const summaryStr =
+        `【星夜迴轉壽司：今日主廚小結】\n` +
+        `• 營業模式：${SPEEDS[currentSpeed].label} / ${seatCount === 1 ? '輕鬆單客' : '熱鬧滿座'}\n` +
+        `• 美味上菜總數：${served} 盤（含黃金盤 ${goldenServed} 盤）\n` +
+        `• 最高黃金連擊：${bestCombo} 連擊\n` +
+        `• 互動時間：約 ${mins} 分鐘\n` +
+        `• 亮眼表現：眼明手快又細心，顧客全都露出大大笑容！`;
+      document.getElementById('summaryText').innerText = summaryStr;
+      document.getElementById('summaryOverlay').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSummary').addEventListener('click', () => { isPaused = false; document.getElementById('summaryOverlay').classList.add('hidden'); });
+    document.getElementById('btnCopySummary').addEventListener('click', () => {
+      const text = document.getElementById('summaryText').innerText;
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('已複製今日主廚小結！'));
+    });
+
+    function drawSushiIcon(x, y, sushi, scale = 1) {
+      ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+      if (sushi.id === 'maki') {
+        ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fillStyle = '#0f172a'; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fillStyle = sushi.color; ctx.fill();
+      } else {
+        // 醋飯
+        ctx.beginPath(); ctx.roundRect(-24, -4, 48, 22, 10); ctx.fillStyle = '#ffffff'; ctx.fill();
+        // 魚料
+        ctx.beginPath(); ctx.roundRect(-28, -16, 56, 20, 10); ctx.fillStyle = sushi.color; ctx.fill();
+        if (sushi.id === 'tamago') {
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(-6, -16, 12, 34);
+        } else {
+          ctx.strokeStyle = sushi.accent; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(-14, -14); ctx.lineTo(-4, 2); ctx.moveTo(4, -14); ctx.lineTo(14, 2); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawCustomer(c, now) {
+      const cx = getCustomerX(c.slotIndex);
+      const jump = c.happyTimer > 0 ? Math.abs(Math.sin(now * 0.02)) * 18 : 0;
+      const cy = H * 0.42 - jump;
+
+      ctx.save(); ctx.translate(cx, cy);
+      // 耳朵
+      ctx.fillStyle = c.animal.ear;
+      ctx.beginPath(); ctx.arc(-28, -32, 16, 0, Math.PI * 2); ctx.arc(28, -32, 16, 0, Math.PI * 2); ctx.fill();
+      // 臉
+      ctx.fillStyle = c.animal.body;
+      ctx.beginPath(); ctx.arc(0, 0, 42, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      // 腮紅
+      ctx.fillStyle = c.animal.cheek;
+      ctx.beginPath(); ctx.arc(-22, 10, 7, 0, Math.PI * 2); ctx.arc(22, 10, 7, 0, Math.PI * 2); ctx.fill();
+      // 眼睛（會眨眼）
+      const blinking = Math.sin(now * 0.002 + c.blinkPhase) > 0.96;
+      ctx.fillStyle = '#0f172a';
+      if (c.happyTimer > 0 || blinking) {
+        ctx.lineWidth = 3; ctx.strokeStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(-14, -4, 6, Math.PI, 0); ctx.stroke();
+        ctx.beginPath(); ctx.arc(14, -4, 6, Math.PI, 0); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(-14, -4, 5, 0, Math.PI * 2); ctx.arc(14, -4, 5, 0, Math.PI * 2); ctx.fill();
+      }
+      // 微笑嘴巴
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 8, 8, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+
+      // 頭上想吃氣泡
+      ctx.fillStyle = '#fffbeb'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.roundRect(-56, -128, 112, 74, 20); ctx.fill(); ctx.stroke();
+      drawSushiIcon(0, -96, c.want, 0.85);
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(c.want.name, 0, -62);
+      ctx.restore();
+    }
+
+    setupSeats(); initPlates();
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+
+      // 背景（Fever 時閃耀暖金光澤）
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, feverTime > 0 ? '#1e1305' : '#060a14');
+      bg.addColorStop(1, feverTime > 0 ? '#3b2407' : '#111827');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      // 吧台木質隔板
+      const beltY = getBeltY();
+      ctx.fillStyle = '#291d12'; ctx.fillRect(0, beltY - 68, W, 140);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(0, beltY - 52, W, 104);
+      ctx.strokeStyle = feverTime > 0 ? '#fde047' : '#fbbf24'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(0, beltY - 52); ctx.lineTo(W, beltY - 52); ctx.moveTo(0, beltY + 52); ctx.lineTo(W, beltY + 52); ctx.stroke();
+
+      // 顧客更新與繪製
+      customers.forEach(c => {
+        if (c.happyTimer > 0) c.happyTimer = Math.max(0, c.happyTimer - dt);
+        drawCustomer(c, now);
+      });
+
+      // Fever 倒數
+      const feverEl = document.getElementById('feverBanner');
+      if (feverTime > 0 && !isPaused) {
+        feverTime = Math.max(0, feverTime - dt);
+        feverEl.classList.add('show');
+        feverEl.textContent = `★ 黃金主廚 FEVER TIME！剩餘 ${Math.ceil(feverTime)} 秒 ★`;
+      } else {
+        feverEl.classList.remove('show');
+      }
+
+      // 輸送帶壽司盤移動與繪製
+      const speedPx = SPEEDS[currentSpeed].vx * (feverTime > 0 ? 1.15 : 1);
+      if (!isPaused) {
+        for (let i = plates.length - 1; i >= 0; i--) {
+          plates[i].x += speedPx * dt;
+          if (plates[i].x > W + 90) plates.splice(i, 1);
+        }
+        const minX = plates.reduce((m, p) => Math.min(m, p.x), W);
+        if (minX > 150) spawnPlate(-60);
+      }
+
+      plates.forEach(p => {
+        ctx.save(); ctx.translate(p.x, beltY);
+        if (p.isGolden) {
+          const g = ctx.createRadialGradient(0, 0, 20, 0, 0, 62);
+          g.addColorStop(0, 'rgba(253, 224, 71, 0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 62, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.fillStyle = p.isGolden ? '#fde047' : '#e2e8f0'; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = p.isGolden ? '#ffffff' : p.sushi.color; ctx.stroke();
+        drawSushiIcon(0, -2, p.sushi, 1.05);
+        ctx.restore();
+      });
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i]; ft.y -= 50 * dt; ft.life -= 1.3 * dt;
+        if (ft.life <= 0) { floatTexts.splice(i, 1); continue; }
+        ctx.globalAlpha = ft.life; ctx.fillStyle = ft.color;
+        ctx.font = '900 24px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
