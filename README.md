@@ -9,5 +9,10 @@
 - `road/`：夢想公路：3D 寫實體感競速
 - `raiden/`：雷電聲波戰機
 - `summit/`：巔峰對戰：極速環島與聲音魔法師
+- `lantern/`：星海燈籠祭
+- `teahouse/`：秘境茶屋：光影採擷
+- `drum/`：共鳴鼓陣：雙人破浪
+- `cloud/`：雲端漫步：平衡踏石
+- `sushi/`：星夜迴轉壽司：黃金主廚
 
 網址：https://lyy790123-ai.github.io/Lyyang/

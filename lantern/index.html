@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星海燈籠祭</title>
+  <style>
+    :root {
+      --bg-dark: #050814;
+      --panel-bg: rgba(10, 14, 28, 0.9);
+      --border-gold: #f5b942;
+      --text-main: #ffffff;
+      --text-sub: #d0d8e8;
+      --accent-warm: #ff9d2e;
+      --accent-safe: #4ade80;
+      --accent-burst: #38bdf8;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background-color: var(--bg-dark); color: var(--text-main);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; }
+    .top-bar {
+      position: fixed; top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      pointer-events: none; z-index: 10;
+    }
+    .stat-card {
+      background: var(--panel-bg); border: 2px solid var(--border-gold); border-radius: 16px;
+      padding: 10px 18px; pointer-events: auto; display: flex; gap: 18px; align-items: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.75);
+    }
+    .stat-item { display: flex; flex-direction: column; align-items: center; }
+    .stat-label { font-size: 13px; color: var(--text-sub); font-weight: 700; }
+    .stat-value { font-size: 24px; font-weight: 900; color: var(--border-gold); line-height: 1.2; }
+    .controls-top { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-ui {
+      background: #111827; color: #ffffff; border: 2px solid var(--border-gold); border-radius: 12px;
+      padding: 10px 14px; font-size: 15px; font-weight: 700; cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .btn-ui:hover { background: #1f2937; }
+    .btn-ui:active { transform: scale(0.96); }
+    .btn-ui.active { background: var(--border-gold); color: #050814; }
+    #toastMessage {
+      position: fixed; top: 96px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.94); border: 2px solid var(--accent-warm); color: #fff7e6;
+      padding: 10px 24px; border-radius: 999px; font-size: 18px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.35s ease, transform 0.35s ease;
+      z-index: 15; text-align: center; max-width: 90vw; box-shadow: 0 0 24px rgba(255, 157, 46, 0.35);
+    }
+    #toastMessage.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .bottom-dock {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      width: min(94vw, 640px); background: var(--panel-bg); border: 2px solid var(--border-gold);
+      border-radius: 22px; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px;
+      z-index: 10; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.85);
+    }
+    .meter-row { display: flex; align-items: center; gap: 12px; }
+    .meter-label { font-size: 14px; font-weight: 700; min-width: 86px; color: var(--text-sub); }
+    .meter-track {
+      position: relative; flex: 1; height: 18px; background: #1e293b;
+      border-radius: 999px; overflow: hidden; border: 1px solid #475569;
+    }
+    .meter-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #fef08a);
+      border-radius: 999px; transition: width 0.05s linear;
+    }
+    .meter-fill.burst-mode { background: linear-gradient(90deg, #0284c7, #38bdf8, #fef08a); }
+    .meter-threshold {
+      position: absolute; top: 0; bottom: 0; width: 3px; background: #ffffff;
+      box-shadow: 0 0 6px #ffffff; left: 25%;
+    }
+    .action-row { display: flex; gap: 12px; align-items: center; }
+    #actionLiftBtn {
+      flex: 1; background: linear-gradient(135deg, #d97706, #f59e0b); color: #050814;
+      border: 3px solid #fef08a; border-radius: 16px; padding: 15px 18px; font-size: 19px;
+      font-weight: 900; cursor: pointer; box-shadow: 0 0 20px rgba(245, 158, 11, 0.35);
+      transition: transform 0.08s, box-shadow 0.15s;
+    }
+    #actionLiftBtn:active, #actionLiftBtn.active-glow {
+      transform: scale(0.98); box-shadow: 0 0 32px rgba(254, 240, 138, 0.85);
+      background: linear-gradient(135deg, #f59e0b, #fde047);
+    }
+    .mic-btn {
+      background: #0f172a; color: #ffffff; border: 2px solid var(--accent-safe);
+      border-radius: 16px; padding: 15px 16px; font-size: 15px; font-weight: 800;
+      cursor: pointer; white-space: nowrap;
+    }
+    .mic-btn.on { background: #064e3b; border-color: #6ee7b7; color: #ecfdf5; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(3, 6, 16, 0.9);
+      display: flex; align-items: center; justify-content: center; z-index: 30; padding: 18px;
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      background: #0b1120; border: 3px solid var(--border-gold); border-radius: 24px;
+      max-width: 540px; width: 100%; padding: 26px; text-align: center;
+      box-shadow: 0 0 40px rgba(245, 185, 66, 0.25); max-height: 92vh; overflow-y: auto;
+    }
+    .modal h1, .modal h2 { margin: 0 0 10px 0; color: var(--border-gold); }
+    .modal p { font-size: 16px; line-height: 1.6; color: var(--text-sub); margin: 0 0 18px 0; }
+    .setting-block {
+      background: #111827; border: 1px solid #334155; border-radius: 14px;
+      padding: 12px 14px; margin-bottom: 14px; text-align: left;
+    }
+    .setting-title { font-size: 14px; font-weight: 700; color: var(--border-gold); margin-bottom: 8px; display: block; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-group .btn-ui { flex: 1; min-width: 100px; padding: 8px 10px; font-size: 14px; }
+    .slider-label { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+    input[type="range"] { width: 100%; accent-color: var(--border-gold); height: 8px; }
+    .btn-primary {
+      width: 100%; background: var(--border-gold); color: #050814; border: none;
+      border-radius: 16px; padding: 15px; font-size: 20px; font-weight: 900; cursor: pointer; margin-top: 6px;
+    }
+    .btn-primary:hover { background: #fcd34d; }
+    .summary-box {
+      background: #111827; border: 2px solid var(--accent-safe); border-radius: 16px;
+      padding: 16px; margin: 16px 0; text-align: left; font-size: 16px; line-height: 1.8; color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div class="top-bar">
+    <div class="stat-card">
+      <div class="stat-item">
+        <span class="stat-label">放飛天燈</span>
+        <span class="stat-value" id="scoreVal">0</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label" id="metricLabel">最長氣息</span>
+        <span class="stat-value" id="metricVal">0.0s</span>
+      </div>
+    </div>
+    <div class="controls-top">
+      <button class="btn-ui" id="btnCalibrate">環境校正</button>
+      <button class="btn-ui" id="btnSummary">今日星空小結</button>
+      <button class="btn-ui" id="btnSettings">模式與設定</button>
+    </div>
+  </div>
+  <div id="toastMessage">點一下按鈕即可自動升空 3 秒，或開啟麥克風吹氣發聲！</div>
+  <div class="bottom-dock">
+    <div class="meter-row">
+      <span class="meter-label" id="meterStatus">長音感應</span>
+      <div class="meter-track">
+        <div class="meter-fill" id="meterFill"></div>
+        <div class="meter-threshold" id="meterThreshold"></div>
+      </div>
+    </div>
+    <div class="action-row">
+      <button id="actionLiftBtn">點一下續航升空 3 秒（空白鍵）</button>
+      <button class="mic-btn" id="btnMicToggle">開啟麥克風</button>
+    </div>
+  </div>
+  <div class="overlay" id="startOverlay">
+    <div class="modal">
+      <h1>星海燈籠祭</h1>
+      <p>
+        支援<strong>長音吹氣</strong>與<strong>短音點火</strong>，把溫暖的天燈緩緩送上滿天星斗的夜空。<br>
+        沒有麥克風或想輕鬆玩時，點一下按鈕就能自動升空 3 秒！
+      </p>
+      <div class="setting-block">
+        <span class="setting-title">1. 玩法選擇</span>
+        <div class="btn-group" id="voiceTypeGroup">
+          <button class="btn-ui active" data-vtype="sustain">長音吹氣（穩定升空）</button>
+          <button class="btn-ui" data-vtype="burst">短音點火（噗／啪跳升）</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <span class="setting-title">2. 升空節奏</span>
+        <div class="btn-group" id="speedGroup">
+          <button class="btn-ui active" data-mode="easy">舒壓慢步</button>
+          <button class="btn-ui" data-mode="normal">標準節奏</button>
+          <button class="btn-ui" data-mode="challenge">星海挑戰</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <div class="slider-label">
+          <span>麥克風靈敏度門檻（越左越輕鬆）</span>
+          <span id="threshLabel">25%</span>
+        </div>
+        <input type="range" id="threshSlider" min="8" max="65" value="25" />
+      </div>
+      <button class="btn-primary" id="btnEnterGame">開始點亮星空</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="summaryOverlay">
+    <div class="modal">
+      <h2>今日星空小結</h2>
+      <div class="summary-box" id="summaryText"></div>
+      <button class="btn-primary" id="btnCopySummary">一鍵複製紀錄文字</button>
+      <button class="btn-ui" id="btnCloseSummary" style="width:100%; margin-top:10px;">繼續放飛天燈</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = window.innerWidth, H = window.innerHeight;
+    function resize() { W = window.innerWidth; H = window.innerHeight; canvas.width = W; canvas.height = H; }
+    window.addEventListener('resize', resize); resize();
+
+    const MODES = {
+      easy:      { liftSpeed: 2.3,  burstJump: 95, gentleDrift: 0.06, label: '舒壓慢步' },
+      normal:    { liftSpeed: 1.55, burstJump: 72, gentleDrift: 0.14, label: '標準節奏' },
+      challenge: { liftSpeed: 1.05, burstJump: 54, gentleDrift: 0.24, label: '星海挑戰' }
+    };
+    let currentMode = 'easy';
+    let voiceType = 'sustain';
+    const ENCOURAGEMENTS = [
+      "好穩定的氣息，天燈飛進星空了！",
+      "做得太棒了，夜空因為你更明亮了！",
+      "很棒的節奏，慢慢換口氣，再放飛下一盞吧！",
+      "溫暖的光芒升空了，你表現得非常出色！"
+    ];
+    const LANTERN_PALETTES = [
+      { body: '#ff9d2e', glow: 'rgba(255, 165, 50, 0.55)', core: '#fff5cc' },
+      { body: '#ff6b4a', glow: 'rgba(255, 107, 74, 0.55)', core: '#ffe8d6' },
+      { body: '#f5b942', glow: 'rgba(245, 185, 66, 0.55)', core: '#fffbeb' },
+      { body: '#fb923c', glow: 'rgba(251, 146, 60, 0.55)', core: '#ffedd5' }
+    ];
+
+    let score = 0, bestBreath = 0, currentBreathTime = 0, burstCount = 0;
+    let startTime = Date.now();
+    let autoLiftTimer = 0, wasAboveThreshold = false, lastBurstTime = 0;
+    let audioCtx = null, analyser = null, micStream = null, micActive = false;
+    let micVolume = 0, threshold = 25, lastChimeTime = 0;
+
+    function initAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    const PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+    function playChime(type = 'soft') {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const notes = type === 'celebrate' ? [392.00, 523.25, 659.25] : type === 'burst' ? [523.25, 659.25] : [PENTATONIC[Math.floor(Math.random() * PENTATONIC.length)]];
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type === 'burst' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.06);
+        gain.gain.exponentialRampToValueAtTime(type === 'soft' ? 0.06 : 0.13, now + idx * 0.06 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.06 + (type === 'celebrate' ? 1.3 : 0.55));
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.06); osc.stop(now + idx * 0.06 + 1.4);
+      });
+    }
+
+    async function toggleMic() {
+      initAudioContext();
+      const btn = document.getElementById('btnMicToggle');
+      if (micActive) {
+        if (micStream) micStream.getTracks().forEach(t => t.stop());
+        micActive = false; micVolume = 0;
+        btn.textContent = '開啟麥克風'; btn.classList.remove('on');
+        showToast('已切換為單擊續航按鈕模式');
+        return;
+      }
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const source = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser(); analyser.fftSize = 512;
+        source.connect(analyser);
+        micActive = true; btn.textContent = '麥克風運作中'; btn.classList.add('on');
+        calibrateNoise();
+      } catch (err) {
+        showToast('未偵測到麥克風，請直接使用單擊續航按鈕');
+      }
+    }
+
+    function calibrateNoise() {
+      if (!micActive) { showToast('請先點擊右下角「開啟麥克風」再進行校正'); return; }
+      showToast('正在偵測環境音量（請保持安靜 2 秒）...');
+      let samples = [];
+      const interval = setInterval(() => samples.push(readMicRaw()), 100);
+      setTimeout(() => {
+        clearInterval(interval);
+        const avg = samples.reduce((a, b) => a + b, 0) / (samples.length || 1);
+        threshold = Math.min(60, Math.max(12, Math.round(avg + 14)));
+        document.getElementById('threshSlider').value = threshold;
+        document.getElementById('threshLabel').textContent = threshold + '%';
+        document.getElementById('meterThreshold').style.left = threshold + '%';
+        showToast('校正完成！現在輕輕發聲就能點亮天燈');
+      }, 2000);
+    }
+
+    function readMicRaw() {
+      if (!analyser) return 0;
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) { const val = (data[i] - 128) / 128; sum += val * val; }
+      return Math.min(100, Math.sqrt(sum / data.length) * 280);
+    }
+
+    const stars = Array.from({ length: 130 }, () => ({ x: Math.random(), y: Math.random() * 0.72, r: Math.random() * 1.8 + 0.5, alpha: Math.random(), speed: Math.random() * 0.015 + 0.005 }));
+    const bgLanterns = Array.from({ length: 12 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.65, size: Math.random() * 10 + 7, vy: -(Math.random() * 0.25 + 0.1), swayOffset: Math.random() * Math.PI * 2 }));
+    let particles = [];
+    function spawnParticles(x, y, count, color = '#ff9d2e', isBurst = false) {
+      for (let i = 0; i < count; i++) {
+        const angle = isBurst ? Math.random() * Math.PI * 2 : (Math.PI / 2 + (Math.random() - 0.5) * 1.2);
+        const speed = isBurst ? (Math.random() * 5 + 1.5) : (Math.random() * 1.6 + 0.4);
+        particles.push({ x, y, vx: Math.cos(angle) * speed, vy: isBurst ? Math.sin(angle) * speed : Math.abs(Math.sin(angle)) * speed * 0.6, r: isBurst ? Math.random() * 3.8 + 1.5 : Math.random() * 2.5 + 1, life: 1.0, decay: isBurst ? 0.018 : 0.025, color });
+      }
+    }
+
+    function createNewLantern() {
+      const palette = LANTERN_PALETTES[Math.floor(Math.random() * LANTERN_PALETTES.length)];
+      return { x: W / 2, y: H * 0.70, targetY: H * 0.70, scale: 1, sway: 0, glowIntensity: 0.5, palette };
+    }
+    let lantern = createNewLantern();
+
+    function triggerBurstBoost() {
+      const cfg = MODES[currentMode];
+      lantern.targetY = Math.max(H * 0.10, lantern.y - cfg.burstJump);
+      lantern.glowIntensity = 1.4;
+      burstCount++;
+      updateMetricDisplay();
+      spawnParticles(lantern.x, lantern.y + 25, 22, '#38bdf8', true);
+      playChime('burst');
+    }
+
+    function handleActionClick() {
+      initAudioContext();
+      if (voiceType === 'burst') triggerBurstBoost();
+      else autoLiftTimer = 3.0;
+    }
+
+    let toastTimer = null;
+    function showToast(text) {
+      const el = document.getElementById('toastMessage');
+      el.textContent = text; el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+
+    function updateMetricDisplay() {
+      const label = document.getElementById('metricLabel');
+      const val = document.getElementById('metricVal');
+      const mStatus = document.getElementById('meterStatus');
+      const mFill = document.getElementById('meterFill');
+      const actionBtn = document.getElementById('actionLiftBtn');
+      if (voiceType === 'burst') {
+        label.textContent = '點火次數'; val.textContent = burstCount + ' 次';
+        mStatus.textContent = '短音點火'; mFill.classList.add('burst-mode');
+        actionBtn.textContent = '點一下點火跳升（空白鍵）';
+      } else {
+        label.textContent = '最長氣息'; val.textContent = bestBreath.toFixed(1) + 's';
+        mStatus.textContent = '長音感應'; mFill.classList.remove('burst-mode');
+        if (autoLiftTimer <= 0) actionBtn.textContent = '點一下續航升空 3 秒（空白鍵）';
+      }
+    }
+
+    document.querySelectorAll('#voiceTypeGroup .btn-ui').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#voiceTypeGroup .btn-ui').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active'); voiceType = btn.dataset.vtype; autoLiftTimer = 0; updateMetricDisplay();
+      });
+    });
+    document.querySelectorAll('#speedGroup .btn-ui').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#speedGroup .btn-ui').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active'); currentMode = btn.dataset.mode;
+      });
+    });
+    document.getElementById('threshSlider').addEventListener('input', (e) => {
+      threshold = Number(e.target.value);
+      document.getElementById('threshLabel').textContent = threshold + '%';
+      document.getElementById('meterThreshold').style.left = threshold + '%';
+    });
+    document.getElementById('btnEnterGame').addEventListener('click', () => {
+      initAudioContext();
+      document.getElementById('startOverlay').classList.add('hidden');
+      updateMetricDisplay();
+      showToast(voiceType === 'burst' ? '短音點火模式！發「噗！」或「啪！」讓天燈跳躍升空' : '長音模式！輕輕吹氣，或點一下按鈕自動續航 3 秒');
+    });
+    document.getElementById('btnSettings').addEventListener('click', () => document.getElementById('startOverlay').classList.remove('hidden'));
+    document.getElementById('btnCalibrate').addEventListener('click', calibrateNoise);
+    document.getElementById('btnMicToggle').addEventListener('click', toggleMic);
+    document.getElementById('actionLiftBtn').addEventListener('click', handleActionClick);
+    window.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); handleActionClick(); } });
+
+    document.getElementById('btnSummary').addEventListener('click', () => {
+      const mins = Math.max(1, Math.round((Date.now() - startTime) / 60000));
+      const vName = voiceType === 'burst' ? '短音點火' : '長音吹氣';
+      const summaryStr =
+        `【星海燈籠祭：今日遊玩小結】\n` +
+        `• 遊玩模式：${vName} / ${MODES[currentMode].label}\n` +
+        `• 成功放飛天燈：${score} 盞\n` +
+        `• 最長連續氣息：${bestBreath.toFixed(1)} 秒｜短音點火：${burstCount} 次\n` +
+        `• 互動時間：約 ${mins} 分鐘\n` +
+        `• 亮眼表現：氣息穩定又溫暖，成功點亮整片星空！`;
+      document.getElementById('summaryText').innerText = summaryStr;
+      document.getElementById('summaryOverlay').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSummary').addEventListener('click', () => document.getElementById('summaryOverlay').classList.add('hidden'));
+    document.getElementById('btnCopySummary').addEventListener('click', () => {
+      const text = document.getElementById('summaryText').innerText;
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('已複製今日星空紀錄！'));
+    });
+
+    function drawLantern(x, y, scale, palette, glowPower) {
+      ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+      const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, 95 + glowPower * 45);
+      grad.addColorStop(0, palette.glow); grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(0, 0, 95 + glowPower * 45, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-28, -42); ctx.quadraticCurveTo(0, -56, 28, -42);
+      ctx.quadraticCurveTo(42, 0, 22, 40); ctx.lineTo(-22, 40); ctx.quadraticCurveTo(-42, 0, -28, -42); ctx.closePath();
+      const bodyGrad = ctx.createLinearGradient(0, -50, 0, 40);
+      bodyGrad.addColorStop(0, palette.body); bodyGrad.addColorStop(0.65, '#f59e0b'); bodyGrad.addColorStop(1, palette.core);
+      ctx.fillStyle = bodyGrad; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255, 240, 200, 0.75)'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(0, 40); ctx.strokeStyle = 'rgba(180, 60, 10, 0.28)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 36, 12 + glowPower * 5, 6 + glowPower * 3, 0, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+      if (micActive) { const raw = readMicRaw(); micVolume = micVolume * 0.65 + raw * 0.35; } else { micVolume = 0; }
+      const actionBtn = document.getElementById('actionLiftBtn');
+      if (autoLiftTimer > 0) {
+        autoLiftTimer = Math.max(0, autoLiftTimer - dt);
+        actionBtn.classList.add('active-glow');
+        actionBtn.textContent = `續航升空中... (${autoLiftTimer.toFixed(1)}s)`;
+        if (autoLiftTimer === 0) { actionBtn.classList.remove('active-glow'); updateMetricDisplay(); }
+      }
+      const displayPower = autoLiftTimer > 0 ? 85 : micVolume;
+      document.getElementById('meterFill').style.width = Math.min(100, displayPower) + '%';
+
+      const modeCfg = MODES[currentMode];
+      lantern.sway += dt * 1.8;
+      lantern.x = W / 2 + Math.sin(lantern.sway) * 26;
+
+      if (voiceType === 'burst') {
+        if (micActive) {
+          if (micVolume >= threshold && !wasAboveThreshold && (now - lastBurstTime > 380)) {
+            triggerBurstBoost(); lastBurstTime = now; wasAboveThreshold = true;
+          } else if (micVolume < threshold * 0.72) { wasAboveThreshold = false; }
+        }
+        lantern.y += (lantern.targetY - lantern.y) * Math.min(1, dt * 8);
+        lantern.glowIntensity = Math.max(0.4, lantern.glowIntensity - dt * 2.2);
+        if (lantern.targetY < H * 0.70) lantern.targetY += modeCfg.gentleDrift * 35 * dt;
+      } else {
+        const isActivating = (micActive && micVolume >= threshold) || autoLiftTimer > 0;
+        if (isActivating) {
+          currentBreathTime += dt;
+          if (currentBreathTime > bestBreath) { bestBreath = currentBreathTime; updateMetricDisplay(); }
+          lantern.y -= modeCfg.liftSpeed * 60 * dt; lantern.targetY = lantern.y;
+          lantern.glowIntensity = Math.min(1.25, lantern.glowIntensity + dt * 3);
+          if (Math.random() < 0.45) spawnParticles(lantern.x + (Math.random() - 0.5) * 18, lantern.y + 42, 1, '#ff9d2e', false);
+          if (now - lastChimeTime > 650) { playChime('soft'); lastChimeTime = now; }
+        } else {
+          currentBreathTime = 0;
+          lantern.glowIntensity = Math.max(0.35, lantern.glowIntensity - dt * 1.5);
+          if (lantern.y < H * 0.70) { lantern.y += modeCfg.gentleDrift * 60 * dt; lantern.targetY = lantern.y; }
+        }
+      }
+
+      if (lantern.y < H * 0.16) {
+        score++; document.getElementById('scoreVal').textContent = score;
+        spawnParticles(lantern.x, lantern.y, 40, '#fef08a', true); playChime('celebrate');
+        showToast(ENCOURAGEMENTS[(score - 1) % ENCOURAGEMENTS.length]);
+        lantern = createNewLantern();
+      }
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+      skyGrad.addColorStop(0, '#030614'); skyGrad.addColorStop(0.68, '#0b1530');
+      skyGrad.addColorStop(0.82, '#132245'); skyGrad.addColorStop(1, '#050a18');
+      ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, W, H);
+
+      stars.forEach(s => {
+        s.alpha += s.speed;
+        const a = 0.35 + Math.abs(Math.sin(s.alpha)) * 0.65;
+        ctx.fillStyle = `rgba(255, 250, 230, ${a})`;
+        ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
+      });
+      bgLanterns.forEach(bl => {
+        bl.y += bl.vy;
+        if (bl.y < -30) { bl.y = H * 0.72; bl.x = Math.random() * W; }
+        const bx = bl.x + Math.sin(now * 0.001 + bl.swayOffset) * 12;
+        ctx.fillStyle = 'rgba(255, 175, 70, 0.35)';
+        ctx.beginPath(); ctx.arc(bx, bl.y, bl.size * 0.6, 0, Math.PI * 2); ctx.fill();
+      });
+
+      const waterY = H * 0.80;
+      ctx.fillStyle = 'rgba(8, 16, 36, 0.75)'; ctx.fillRect(0, waterY, W, H - waterY);
+      const reflectAlpha = Math.max(0.05, 0.32 - (waterY - lantern.y) / (H * 1.6));
+      const refGrad = ctx.createRadialGradient(lantern.x, waterY + 35, 5, lantern.x, waterY + 35, 110);
+      refGrad.addColorStop(0, `rgba(255, 180, 60, ${reflectAlpha})`); refGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = refGrad; ctx.fillRect(lantern.x - 120, waterY, 240, H - waterY);
+
+      drawLantern(lantern.x, lantern.y, lantern.scale, lantern.palette, lantern.glowIntensity);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

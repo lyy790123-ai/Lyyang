@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>共鳴鼓陣：雙人破浪</title>
+  <style>
+    :root {
+      --bg-black: #030408; --panel-bg: rgba(10, 12, 20, 0.92);
+      --p1-color: #00e5ff; --p2-color: #ff9e00; --gold: #fde047;
+      --text-main: #ffffff; --text-sub: #cbd5e1;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background-color: var(--bg-black); color: var(--text-main);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .top-bar {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      pointer-events: none; z-index: 10;
+    }
+    .stat-card {
+      background: var(--panel-bg); border: 2px solid var(--gold); border-radius: 16px;
+      padding: 10px 18px; pointer-events: auto; display: flex; gap: 18px; align-items: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+    }
+    .stat-item { display: flex; flex-direction: column; align-items: center; }
+    .stat-label { font-size: 13px; color: var(--text-sub); font-weight: 700; }
+    .stat-value { font-size: 26px; font-weight: 900; color: var(--gold); line-height: 1.15; }
+    .controls-top { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-ui {
+      background: #0f172a; color: #ffffff; border: 2px solid var(--gold); border-radius: 12px;
+      padding: 10px 14px; font-size: 15px; font-weight: 800; cursor: pointer;
+      transition: transform 0.08s, background 0.15s;
+    }
+    .btn-ui:active { transform: scale(0.95); }
+    .btn-ui.active { background: var(--gold); color: #030408; }
+    #toastMessage {
+      position: fixed; top: 90px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.95); border: 2px solid var(--gold); color: #ffffff;
+      padding: 10px 26px; border-radius: 999px; font-size: 19px; font-weight: 800;
+      opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 15; text-align: center; max-width: 92vw; box-shadow: 0 0 24px rgba(253, 224, 71, 0.35);
+    }
+    #toastMessage.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .drum-dock {
+      position: fixed; bottom: 16px; left: 16px; right: 16px;
+      display: flex; gap: 16px; justify-content: center; z-index: 12; pointer-events: none;
+    }
+    .drum-pad {
+      pointer-events: auto; flex: 1; max-width: 380px; height: 112px; border-radius: 24px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; transition: transform 0.06s, box-shadow 0.1s; touch-action: none;
+    }
+    .drum-pad.left { background: rgba(0, 229, 255, 0.16); border: 4px solid var(--p1-color); color: var(--p1-color); box-shadow: 0 0 24px rgba(0, 229, 255, 0.25); }
+    .drum-pad.left.hit { transform: scale(0.95); background: rgba(0, 229, 255, 0.42); box-shadow: 0 0 42px rgba(0, 229, 255, 0.85); color: #ffffff; }
+    .drum-pad.right { background: rgba(255, 158, 0, 0.16); border: 4px solid var(--p2-color); color: var(--p2-color); box-shadow: 0 0 24px rgba(255, 158, 0, 0.25); }
+    .drum-pad.right.hit { transform: scale(0.95); background: rgba(255, 158, 0, 0.42); box-shadow: 0 0 42px rgba(255, 158, 0, 0.85); color: #ffffff; }
+    .pad-title { font-size: 26px; font-weight: 900; letter-spacing: 2px; }
+    .pad-sub { font-size: 14px; font-weight: 700; margin-top: 4px; opacity: 0.9; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(3, 4, 8, 0.92);
+      display: flex; align-items: center; justify-content: center; z-index: 30; padding: 18px;
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      background: #0b0f19; border: 3px solid var(--gold); border-radius: 24px;
+      max-width: 540px; width: 100%; padding: 26px; text-align: center;
+      box-shadow: 0 0 40px rgba(253, 224, 71, 0.22); max-height: 92vh; overflow-y: auto;
+    }
+    .modal h1, .modal h2 { margin: 0 0 10px 0; color: var(--gold); }
+    .modal p { font-size: 16px; line-height: 1.6; color: var(--text-sub); margin: 0 0 18px 0; }
+    .setting-block { background: #111827; border: 1px solid #334155; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; text-align: left; }
+    .setting-title { font-size: 14px; font-weight: 800; color: var(--gold); margin-bottom: 8px; display: block; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-group .btn-ui { flex: 1; min-width: 100px; padding: 8px 10px; font-size: 14px; }
+    .btn-primary {
+      width: 100%; background: var(--gold); color: #030408; border: none;
+      border-radius: 16px; padding: 15px; font-size: 20px; font-weight: 900; cursor: pointer; margin-top: 8px;
+    }
+    .summary-box {
+      background: #111827; border: 2px solid var(--p1-color); border-radius: 16px;
+      padding: 16px; margin: 16px 0; text-align: left; font-size: 16px; line-height: 1.8; color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div class="top-bar">
+    <div class="stat-card">
+      <div class="stat-item"><span class="stat-label">擊碎浪花</span><span class="stat-value" id="hitCountVal">0</span></div>
+      <div class="stat-item"><span class="stat-label">共鳴連擊</span><span class="stat-value" id="comboVal">0</span></div>
+    </div>
+    <div class="controls-top">
+      <button class="btn-ui" id="btnEffects">特效：開</button>
+      <button class="btn-ui" id="btnSummary">今日擊鼓小結</button>
+      <button class="btn-ui" id="btnSettings">節奏與模式</button>
+    </div>
+  </div>
+  <div id="toastMessage">跟著光球落下的節奏，大力擊鼓抒發壓力吧！</div>
+  <div class="drum-dock">
+    <div class="drum-pad left" id="padLeft"><div class="pad-title">左鼓破浪</div><div class="pad-sub">點擊 / 鍵盤 F 或 ←</div></div>
+    <div class="drum-pad right" id="padRight"><div class="pad-title">右鼓破浪</div><div class="pad-sub">點擊 / 鍵盤 J 或 →</div></div>
+  </div>
+  <div class="overlay" id="settingsOverlay">
+    <div class="modal">
+      <h1>共鳴鼓陣：雙人破浪</h1>
+      <p>當發光浪花進入底部光環時，用力拍擊<strong>左鼓或右鼓</strong>將壓力一掃而空！<br>可單人暢打，也能<strong>兩人並肩合作</strong>一起擊鼓。</p>
+      <div class="setting-block">
+        <span class="setting-title">1. 擊鼓節奏</span>
+        <div class="btn-group" id="speedGroup">
+          <button class="btn-ui active" data-speed="slow">舒壓慢打</button>
+          <button class="btn-ui" data-speed="normal">標準節奏</button>
+          <button class="btn-ui" data-speed="fast">熱血破浪</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <span class="setting-title">2. 遊玩模式</span>
+        <div class="btn-group" id="modeGroup">
+          <button class="btn-ui active" data-mode="solo">單人雙鼓</button>
+          <button class="btn-ui" data-mode="coop">雙人協作共鳴</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <span class="setting-title">3. 舒緩休息提醒（每 25 擊深呼吸 8 秒）</span>
+        <div class="btn-group" id="restGroup">
+          <button class="btn-ui active" data-rest="on">開啟（輕鬆不累）</button>
+          <button class="btn-ui" data-rest="off">關閉（連續暢打）</button>
+        </div>
+      </div>
+      <button class="btn-primary" id="btnStartGame">開始擊鼓破浪</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="summaryOverlay">
+    <div class="modal">
+      <h2>今日擊鼓小結</h2>
+      <div class="summary-box" id="summaryText"></div>
+      <button class="btn-primary" id="btnCopySummary">一鍵複製紀錄文字</button>
+      <button class="btn-ui" id="btnCloseSummary" style="width:100%; margin-top:10px;">繼續擊鼓</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = window.innerWidth, H = window.innerHeight;
+    function resize() { W = window.innerWidth; H = window.innerHeight; canvas.width = W; canvas.height = H; }
+    window.addEventListener('resize', resize); resize();
+
+    const SPEEDS = {
+      slow:   { vy: 165, interval: 1.45, label: '舒壓慢打' },
+      normal: { vy: 245, interval: 1.0,  label: '標準節奏' },
+      fast:   { vy: 340, interval: 0.68, label: '熱血破浪' }
+    };
+    let currentSpeed = 'slow', currentMode = 'solo', restEnabled = true, fxEnabled = true, isPaused = true;
+    let hitCount = 0, leftHits = 0, rightHits = 0, combo = 0, bestCombo = 0, startTime = Date.now();
+    let isResting = false, restTimeLeft = 0, hitsSinceRest = 0, shakePower = 0;
+
+    const PRAISES = [
+      "鼓聲超有氣勢，壓力全震碎了！",
+      "左右節奏非常穩，默契太棒了！",
+      "完美共鳴！全場能量都被你點燃了！",
+      "好有力量的擊打，繼續保持這股節奏！"
+    ];
+
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; audioCtx = new AC(); }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playDrumSound(side, isHit) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      const baseFreq = side === 'left' ? 125 : 155;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isHit ? baseFreq * 1.45 : baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+      gain.gain.setValueAtTime(isHit ? 0.42 : 0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.28);
+      if (isHit) {
+        const chime = audioCtx.createOscillator(), cGain = audioCtx.createGain();
+        chime.type = 'sine'; chime.frequency.setValueAtTime(side === 'left' ? 523.25 : 659.25, now);
+        cGain.gain.setValueAtTime(0.12, now); cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        chime.connect(cGain); cGain.connect(audioCtx.destination); chime.start(now); chime.stop(now + 0.38);
+      }
+    }
+
+    let notes = [], particles = [], ripples = [], floatTexts = [], spawnTimer = 0;
+    function getTargetY() { return H - 175; }
+    function getLaneX(side) { return side === 'left' ? W * 0.32 : W * 0.68; }
+    function spawnNote() {
+      if (currentMode === 'coop' && Math.random() < 0.22) {
+        notes.push({ side: 'left', y: -40, radius: 34 });
+        notes.push({ side: 'right', y: -40, radius: 34 });
+      } else {
+        notes.push({ side: Math.random() < 0.5 ? 'left' : 'right', y: -40, radius: 34 });
+      }
+    }
+    function spawnBurst(x, y, color) {
+      if (!fxEnabled) return;
+      ripples.push({ x, y, r: 28, alpha: 0.9, color });
+      for (let i = 0; i < 24; i++) {
+        const a = Math.random() * Math.PI * 2, sp = Math.random() * 6 + 2;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: Math.random() * 4.5 + 2, life: 1, decay: 0.028, color });
+      }
+    }
+    function spawnFloatText(x, y, text, color) { floatTexts.push({ x, y, text, color, life: 1 }); }
+
+    function triggerDrum(side) {
+      initAudio();
+      const pad = document.getElementById(side === 'left' ? 'padLeft' : 'padRight');
+      pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 110);
+      if (isPaused || isResting) { playDrumSound(side, false); return; }
+      const targetY = getTargetY(), laneX = getLaneX(side), color = side === 'left' ? '#00e5ff' : '#ff9e00';
+      let bestIdx = -1, bestDist = 115;
+      for (let i = 0; i < notes.length; i++) {
+        if (notes[i].side !== side) continue;
+        const d = Math.abs(notes[i].y - targetY);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      if (bestIdx !== -1) {
+        notes.splice(bestIdx, 1); hitCount++; hitsSinceRest++;
+        if (side === 'left') leftHits++; else rightHits++;
+        combo++; if (combo > bestCombo) bestCombo = combo;
+        document.getElementById('hitCountVal').textContent = hitCount;
+        document.getElementById('comboVal').textContent = combo;
+        playDrumSound(side, true); spawnBurst(laneX, targetY, color);
+        if (fxEnabled) shakePower = 8;
+        spawnFloatText(laneX, targetY - 40, bestDist < 48 ? '完美破浪！' : '好球！', '#fde047');
+        if (hitCount % 8 === 0) showToast(PRAISES[(hitCount / 8 - 1) % PRAISES.length]);
+        if (restEnabled && hitsSinceRest >= 25) {
+          hitsSinceRest = 0; isResting = true; restTimeLeft = 8; notes = [];
+          showToast('太棒了！深呼吸放鬆肩膀 8 秒鐘，欣賞海面星光');
+        }
+      } else {
+        playDrumSound(side, false);
+        if (fxEnabled) ripples.push({ x: laneX, y: targetY, r: 20, alpha: 0.45, color });
+      }
+    }
+
+    function bindPad(id, side) {
+      const el = document.getElementById(id);
+      el.addEventListener('touchstart', (e) => { e.preventDefault(); triggerDrum(side); }, { passive: false });
+      el.addEventListener('mousedown', (e) => { e.preventDefault(); triggerDrum(side); });
+    }
+    bindPad('padLeft', 'left'); bindPad('padRight', 'right');
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'KeyF' || e.code === 'KeyA' || e.code === 'ArrowLeft') triggerDrum('left');
+      if (e.code === 'KeyJ' || e.code === 'KeyD' || e.code === 'ArrowRight') triggerDrum('right');
+    });
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastMessage'); el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+    function bindGroup(groupId, attr, cb) {
+      document.querySelectorAll(`#${groupId} .btn-ui`).forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll(`#${groupId} .btn-ui`).forEach(b => b.classList.remove('active'));
+          btn.classList.add('active'); cb(btn.dataset[attr]);
+        });
+      });
+    }
+    bindGroup('speedGroup', 'speed', v => currentSpeed = v);
+    bindGroup('modeGroup', 'mode', v => currentMode = v);
+    bindGroup('restGroup', 'rest', v => restEnabled = (v === 'on'));
+
+    document.getElementById('btnEffects').addEventListener('click', (e) => { fxEnabled = !fxEnabled; e.target.textContent = fxEnabled ? '特效：開' : '特效：關'; });
+    document.getElementById('btnStartGame').addEventListener('click', () => { initAudio(); isPaused = false; document.getElementById('settingsOverlay').classList.add('hidden'); showToast('準備好了！跟著發光浪花敲響大鼓吧'); });
+    document.getElementById('btnSettings').addEventListener('click', () => { isPaused = true; document.getElementById('settingsOverlay').classList.remove('hidden'); });
+    document.getElementById('btnSummary').addEventListener('click', () => {
+      isPaused = true;
+      const mins = Math.max(1, Math.round((Date.now() - startTime) / 60000));
+      const modeTxt = currentMode === 'coop' ? '雙人協作共鳴' : '單人雙鼓';
+      const summaryStr =
+        `【共鳴鼓陣：今日遊玩小結】\n` +
+        `• 模式與節奏：${modeTxt} / ${SPEEDS[currentSpeed].label}\n` +
+        `• 總計擊碎浪花：${hitCount} 次（左鼓 ${leftHits} 次、右鼓 ${rightHits} 次）\n` +
+        `• 最高共鳴連擊：${bestCombo} 連擊\n` +
+        `• 互動時間：約 ${mins} 分鐘\n` +
+        `• 亮眼表現：擊鼓節奏穩定又充滿力量，全場熱血沸騰！`;
+      document.getElementById('summaryText').innerText = summaryStr;
+      document.getElementById('summaryOverlay').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSummary').addEventListener('click', () => { isPaused = false; document.getElementById('summaryOverlay').classList.add('hidden'); });
+    document.getElementById('btnCopySummary').addEventListener('click', () => {
+      const text = document.getElementById('summaryText').innerText;
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('已複製今日擊鼓紀錄！'));
+    });
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+      ctx.save();
+      if (shakePower > 0.2) { ctx.translate((Math.random() - 0.5) * shakePower, (Math.random() - 0.5) * shakePower); shakePower *= 0.85; }
+      ctx.fillStyle = '#030408'; ctx.fillRect(0, 0, W, H);
+      const leftX = getLaneX('left'), rightX = getLaneX('right'), targetY = getTargetY();
+      [{ x: leftX, color: 'rgba(0, 229, 255, 0.14)', border: '#00e5ff' }, { x: rightX, color: 'rgba(255, 158, 0, 0.14)', border: '#ff9e00' }].forEach(lane => {
+        ctx.fillStyle = lane.color; ctx.fillRect(lane.x - 42, 0, 84, targetY);
+        ctx.beginPath(); ctx.arc(lane.x, targetY, 44, 0, Math.PI * 2); ctx.lineWidth = 5; ctx.strokeStyle = lane.border; ctx.stroke();
+        ctx.beginPath(); ctx.arc(lane.x, targetY, 26, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.stroke();
+      });
+
+      if (isResting && !isPaused) {
+        restTimeLeft -= dt;
+        const pulse = 55 + Math.sin(now * 0.0025) * 28;
+        ctx.beginPath(); ctx.arc(W / 2, H * 0.42, pulse, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.25)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#4ade80'; ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`深呼吸放鬆中... ${Math.ceil(restTimeLeft)} 秒`, W / 2, H * 0.42 + 10);
+        if (restTimeLeft <= 0) { isResting = false; showToast('休息充飽電了，繼續敲響大鼓吧！'); }
+      }
+
+      if (!isPaused && !isResting) {
+        const cfg = SPEEDS[currentSpeed];
+        spawnTimer += dt;
+        if (spawnTimer >= cfg.interval) { spawnTimer = 0; spawnNote(); }
+        for (let i = notes.length - 1; i >= 0; i--) {
+          const n = notes[i]; n.y += cfg.vy * dt;
+          const nx = getLaneX(n.side), color = n.side === 'left' ? '#00e5ff' : '#ff9e00';
+          const g = ctx.createRadialGradient(nx, n.y, 6, nx, n.y, 44);
+          g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(nx, n.y, 44, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(nx, n.y, 24, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+          if (n.y > targetY + 115) { notes.splice(i, 1); combo = 0; document.getElementById('comboVal').textContent = combo; }
+        }
+      }
+
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i]; rp.r += 260 * dt; rp.alpha -= 2.2 * dt;
+        if (rp.alpha <= 0) { ripples.splice(i, 1); continue; }
+        ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2); ctx.strokeStyle = rp.color; ctx.globalAlpha = rp.alpha; ctx.lineWidth = 4; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i]; ft.y -= 55 * dt; ft.life -= 1.4 * dt;
+        if (ft.life <= 0) { floatTexts.splice(i, 1); continue; }
+        ctx.globalAlpha = ft.life; ctx.fillStyle = ft.color; ctx.font = '900 26px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
