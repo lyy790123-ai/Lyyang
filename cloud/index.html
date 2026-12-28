@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>雲端漫步：平衡踏石</title>
+  <style>
+    :root {
+      --bg-dark: #060b18; --panel-bg: rgba(10, 16, 32, 0.92);
+      --sky-blue: #38bdf8; --gold: #fde047; --mint: #4ade80;
+      --text-main: #ffffff; --text-sub: #cbd5e1;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-dark); color: var(--text-main);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #webcamVideo { display: none; }
+    .top-bar {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      pointer-events: none; z-index: 10;
+    }
+    .stat-card {
+      background: var(--panel-bg); border: 2px solid var(--sky-blue); border-radius: 16px;
+      padding: 10px 18px; pointer-events: auto; display: flex; gap: 18px; align-items: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.8);
+    }
+    .stat-item { display: flex; flex-direction: column; align-items: center; }
+    .stat-label { font-size: 13px; color: var(--text-sub); font-weight: 700; }
+    .stat-value { font-size: 25px; font-weight: 900; color: var(--gold); line-height: 1.2; }
+    .controls-top { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-ui {
+      background: #0f172a; color: #ffffff; border: 2px solid var(--sky-blue); border-radius: 12px;
+      padding: 10px 14px; font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+    .btn-ui:active { transform: scale(0.95); }
+    .btn-ui.active { background: var(--sky-blue); color: #060b18; }
+    .btn-cam { border-color: var(--mint); }
+    .btn-cam.on { background: #064e3b; color: #ecfdf5; border-color: #6ee7b7; }
+    #toastMessage {
+      position: fixed; top: 92px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.95); border: 2px solid var(--gold); color: #ffffff;
+      padding: 10px 24px; border-radius: 999px; font-size: 18px; font-weight: 800;
+      opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 15; text-align: center; max-width: 92vw;
+    }
+    #toastMessage.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .step-dock {
+      position: fixed; bottom: 16px; left: 16px; right: 16px;
+      display: flex; gap: 16px; justify-content: center; z-index: 12; pointer-events: none;
+    }
+    .step-btn {
+      pointer-events: auto; flex: 1; max-width: 340px; height: 96px; border-radius: 22px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none; transition: transform 0.08s, box-shadow 0.12s;
+      background: rgba(56, 189, 248, 0.16); border: 4px solid var(--sky-blue); color: #ffffff;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.25);
+    }
+    .step-btn.right { background: rgba(253, 224, 71, 0.14); border-color: var(--gold); box-shadow: 0 0 22px rgba(253, 224, 71, 0.25); }
+    .step-btn.hit { transform: scale(0.95); background: rgba(56, 189, 248, 0.45); }
+    .step-btn.right.hit { background: rgba(253, 224, 71, 0.42); }
+    .step-title { font-size: 24px; font-weight: 900; }
+    .step-sub { font-size: 13px; color: var(--text-sub); font-weight: 700; margin-top: 3px; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(3, 6, 14, 0.92);
+      display: flex; align-items: center; justify-content: center; z-index: 30; padding: 18px;
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      background: #0b1120; border: 3px solid var(--sky-blue); border-radius: 24px;
+      max-width: 540px; width: 100%; padding: 26px; text-align: center;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .modal h1, .modal h2 { margin: 0 0 10px 0; color: var(--gold); }
+    .modal p { font-size: 16px; line-height: 1.6; color: var(--text-sub); margin: 0 0 18px 0; }
+    .setting-block { background: #111827; border: 1px solid #334155; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; text-align: left; }
+    .setting-title { font-size: 14px; font-weight: 800; color: var(--sky-blue); margin-bottom: 8px; display: block; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-group .btn-ui { flex: 1; min-width: 100px; padding: 8px 10px; font-size: 14px; }
+    .btn-primary {
+      width: 100%; background: var(--gold); color: #060b18; border: none;
+      border-radius: 16px; padding: 15px; font-size: 20px; font-weight: 900; cursor: pointer; margin-top: 8px;
+    }
+    .summary-box {
+      background: #111827; border: 2px solid var(--mint); border-radius: 16px;
+      padding: 16px; margin: 16px 0; text-align: left; font-size: 16px; line-height: 1.8; color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <video id="webcamVideo" autoplay playsinline muted></video>
+  <canvas id="gameCanvas"></canvas>
+  <div class="top-bar">
+    <div class="stat-card">
+      <div class="stat-item"><span class="stat-label">漫步步數</span><span class="stat-value" id="stepsVal">0</span></div>
+      <div class="stat-item"><span class="stat-label">收集星光</span><span class="stat-value" id="starsVal">0</span></div>
+    </div>
+    <div class="controls-top">
+      <button class="btn-ui btn-cam" id="btnCamToggle">開啟鏡頭體感</button>
+      <button class="btn-ui" id="btnSummary">今日漫步小結</button>
+      <button class="btn-ui" id="btnSettings">節奏設定</button>
+    </div>
+  </div>
+  <div id="toastMessage">跟著發光雲石踏出腳步，左右移動欣賞星空美景！</div>
+  <div class="step-dock">
+    <div class="step-btn left" id="btnLeft"><div class="step-title">左踏雲石</div><div class="step-sub">點擊 / 鍵盤 A 或 ←</div></div>
+    <div class="step-btn right" id="btnRight"><div class="step-title">右踏雲石</div><div class="step-sub">點擊 / 鍵盤 D 或 →</div></div>
+  </div>
+  <div class="overlay" id="settingsOverlay">
+    <div class="modal">
+      <h1>雲端漫步：平衡踏石</h1>
+      <p>踩著發光雲朵踏石漫步星海！可開啟<strong>鏡頭體感</strong>（坐著左右擺動或抬膝都能感應），也能直接按左右大按鈕或方向鍵輕鬆玩。</p>
+      <div class="setting-block">
+        <span class="setting-title">1. 漫步節奏</span>
+        <div class="btn-group" id="speedGroup">
+          <button class="btn-ui active" data-speed="slow">悠閒慢步</button>
+          <button class="btn-ui" data-speed="normal">標準漫步</button>
+          <button class="btn-ui" data-speed="fast">輕快躍步</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <span class="setting-title">2. 賞景休息提醒（每 20 步深呼吸賞星 6 秒）</span>
+        <div class="btn-group" id="restGroup">
+          <button class="btn-ui active" data-rest="on">開啟</button>
+          <button class="btn-ui" data-rest="off">關閉</button>
+        </div>
+      </div>
+      <button class="btn-primary" id="btnStartGame">踏上雲端星海</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="summaryOverlay">
+    <div class="modal">
+      <h2>今日漫步小結</h2>
+      <div class="summary-box" id="summaryText"></div>
+      <button class="btn-primary" id="btnCopySummary">一鍵複製紀錄文字</button>
+      <button class="btn-ui" id="btnCloseSummary" style="width:100%; margin-top:10px;">繼續漫步</button>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const video = document.getElementById('webcamVideo');
+    const mW = 64, mH = 48;
+    const mCanvas = document.createElement('canvas'); mCanvas.width = mW; mCanvas.height = mH;
+    const mCtx = mCanvas.getContext('2d', { willReadFrequently: true });
+    let prevFrame = null, lastCamTrigger = 0;
+
+    let W = window.innerWidth, H = window.innerHeight;
+    function resize() { W = window.innerWidth; H = window.innerHeight; canvas.width = W; canvas.height = H; }
+    window.addEventListener('resize', resize); resize();
+
+    const SPEEDS = {
+      slow:   { autoAdvance: 0, label: '悠閒慢步' },
+      normal: { autoAdvance: 0, label: '標準漫步' },
+      fast:   { autoAdvance: 0, label: '輕快躍步' }
+    };
+    let currentSpeed = 'slow', restEnabled = true, isPaused = true;
+    let steps = 0, starsCollected = 0, leftSteps = 0, rightSteps = 0, startTime = Date.now();
+    let isResting = false, restLeft = 0, stepsSinceRest = 0;
+    let camActive = false, camStream = null;
+
+    // 雲石階梯陣列（從近到遠共 7 階）
+    let stones = [];
+    let playerSide = 'left'; // 'left' | 'right'
+    let playerX = W * 0.36, targetPlayerX = W * 0.36, bounceY = 0;
+    let particles = [];
+    const bgStars = Array.from({ length: 100 }, () => ({ x: Math.random(), y: Math.random() * 0.7, r: Math.random() * 2 + 0.6, phase: Math.random() * 6 }));
+
+    function initStones() {
+      stones = [];
+      for (let i = 0; i < 8; i++) {
+        stones.push({ side: i % 2 === 0 ? 'left' : 'right', hasStar: Math.random() < 0.65 });
+      }
+      playerSide = stones[0].side;
+      targetPlayerX = getSideX(playerSide);
+      playerX = targetPlayerX;
+    }
+
+    function getSideX(side) { return side === 'left' ? W * 0.35 : W * 0.65; }
+
+    let audioCtx = null;
+    const PENTA = [293.66, 329.63, 392.00, 440.00, 523.25, 587.33];
+    function initAudio() {
+      if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; audioCtx = new AC(); }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playStepTone(good) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(good ? PENTA[steps % PENTA.length] : 220, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(good ? 0.14 : 0.06, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+      osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.5);
+    }
+
+    function spawnSparkles(x, y, color) {
+      for (let i = 0; i < 18; i++) {
+        const a = Math.random() * Math.PI * 2, sp = Math.random() * 4.5 + 1.2;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, r: Math.random() * 3.5 + 1.5, life: 1, decay: 0.025, color });
+      }
+    }
+
+    function doStep(side) {
+      initAudio();
+      const btn = document.getElementById(side === 'left' ? 'btnLeft' : 'btnRight');
+      btn.classList.add('hit'); setTimeout(() => btn.classList.remove('hit'), 120);
+      if (isPaused || isResting) return;
+
+      const nextStone = stones[1];
+      if (nextStone && nextStone.side === side) {
+        steps++; stepsSinceRest++;
+        if (side === 'left') leftSteps++; else rightSteps++;
+        if (nextStone.hasStar) starsCollected++;
+        document.getElementById('stepsVal').textContent = steps;
+        document.getElementById('starsVal').textContent = starsCollected;
+
+        stones.shift();
+        // 產生下一塊踏石（維持自然左右交替與偶爾連踏變化）
+        const lastSide = stones[stones.length - 1].side;
+        const newSide = Math.random() < 0.78 ? (lastSide === 'left' ? 'right' : 'left') : lastSide;
+        stones.push({ side: newSide, hasStar: Math.random() < 0.7 });
+
+        playerSide = side;
+        targetPlayerX = getSideX(side);
+        bounceY = -28;
+        playStepTone(true);
+        spawnSparkles(targetPlayerX, H * 0.68, side === 'left' ? '#38bdf8' : '#fde047');
+
+        if (steps % 10 === 0) showToast(`已穩穩漫步 ${steps} 步，雲海風景越來越美了！`);
+        if (restEnabled && stepsSinceRest >= 20) {
+          stepsSinceRest = 0; isResting = true; restLeft = 6;
+          showToast('深呼吸欣賞星空 6 秒鐘，放鬆一下再繼續！');
+        }
+      } else {
+        // 溫和引導，絕不扣分
+        playStepTone(false);
+        showToast(nextStone.side === 'left' ? '下一塊發光雲石在「左邊」喔！' : '下一塊發光雲石在「右邊」喔！');
+      }
+    }
+
+    async function toggleCamera() {
+      initAudio();
+      const btn = document.getElementById('btnCamToggle');
+      if (camActive) {
+        if (camStream) camStream.getTracks().forEach(t => t.stop());
+        camActive = false; prevFrame = null;
+        btn.textContent = '開啟鏡頭體感'; btn.classList.remove('on');
+        showToast('已切換回按鈕／鍵盤模式'); return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 } });
+        video.srcObject = camStream; await video.play();
+        camActive = true; btn.textContent = '鏡頭體感運作中'; btn.classList.add('on');
+        showToast('鏡頭已開啟！左右擺動身體或抬膝即可踏上雲石');
+      } catch (e) { showToast('未偵測到鏡頭，請直接使用左右大按鈕或方向鍵'); }
+    }
+
+    function checkCamStep(now) {
+      if (!camActive || video.readyState < 2 || isPaused || isResting) return;
+      mCtx.save(); mCtx.scale(-1, 1); mCtx.drawImage(video, -mW, 0, mW, mH); mCtx.restore();
+      const frame = mCtx.getImageData(0, 0, mW, mH).data;
+      if (prevFrame && now - lastCamTrigger > 520) {
+        let leftEnergy = 0, rightEnergy = 0;
+        for (let y = 0; y < mH; y += 2) {
+          for (let x = 0; x < mW; x += 2) {
+            const idx = (y * mW + x) * 4;
+            const diff = Math.abs(frame[idx] - prevFrame[idx]) + Math.abs(frame[idx+1] - prevFrame[idx+1]) + Math.abs(frame[idx+2] - prevFrame[idx+2]);
+            if (diff > 95) {
+              if (x < mW / 2) leftEnergy++; else rightEnergy++;
+            }
+          }
+        }
+        if (leftEnergy > 18 && leftEnergy > rightEnergy * 1.35) { doStep('left'); lastCamTrigger = now; }
+        else if (rightEnergy > 18 && rightEnergy > leftEnergy * 1.35) { doStep('right'); lastCamTrigger = now; }
+      }
+      prevFrame = new Uint8ClampedArray(frame);
+    }
+
+    function bindBtn(id, side) {
+      const el = document.getElementById(id);
+      el.addEventListener('touchstart', e => { e.preventDefault(); doStep(side); }, { passive: false });
+      el.addEventListener('mousedown', e => { e.preventDefault(); doStep(side); });
+    }
+    bindBtn('btnLeft', 'left'); bindBtn('btnRight', 'right');
+    window.addEventListener('keydown', e => {
+      if (e.repeat) return;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') doStep('left');
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') doStep('right');
+    });
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastMessage'); el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+    function bindGroup(id, attr, cb) {
+      document.querySelectorAll(`#${id} .btn-ui`).forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll(`#${id} .btn-ui`).forEach(b => b.classList.remove('active'));
+          btn.classList.add('active'); cb(btn.dataset[attr]);
+        });
+      });
+    }
+    bindGroup('speedGroup', 'speed', v => currentSpeed = v);
+    bindGroup('restGroup', 'rest', v => restEnabled = (v === 'on'));
+
+    document.getElementById('btnStartGame').addEventListener('click', () => {
+      initAudio(); isPaused = false; document.getElementById('settingsOverlay').classList.add('hidden');
+      showToast('踏上發光雲石出發吧！');
+    });
+    document.getElementById('btnSettings').addEventListener('click', () => { isPaused = true; document.getElementById('settingsOverlay').classList.remove('hidden'); });
+    document.getElementById('btnCamToggle').addEventListener('click', toggleCamera);
+    document.getElementById('btnSummary').addEventListener('click', () => {
+      isPaused = true;
+      const mins = Math.max(1, Math.round((Date.now() - startTime) / 60000));
+      const summaryStr =
+        `【雲端漫步：今日遊玩小結】\n` +
+        `• 總計漫步：${steps} 步（左踏 ${leftSteps} 步、右踏 ${rightSteps} 步）\n` +
+        `• 收集星光：${starsCollected} 顆\n` +
+        `• 互動時間：約 ${mins} 分鐘\n` +
+        `• 亮眼表現：步伐穩健又輕鬆，成功漫步整片星海！`;
+      document.getElementById('summaryText').innerText = summaryStr;
+      document.getElementById('summaryOverlay').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSummary').addEventListener('click', () => { isPaused = false; document.getElementById('summaryOverlay').classList.add('hidden'); });
+    document.getElementById('btnCopySummary').addEventListener('click', () => {
+      const text = document.getElementById('summaryText').innerText;
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('已複製今日漫步紀錄！'));
+    });
+
+    initStones();
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#040816'); bg.addColorStop(0.55, '#0c1b3a'); bg.addColorStop(1, '#12264a');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      if (camActive && video.readyState >= 2) {
+        ctx.save(); ctx.globalAlpha = 0.22; ctx.scale(-1, 1); ctx.drawImage(video, -W, 0, W, H); ctx.restore();
+        checkCamStep(now);
+      }
+
+      bgStars.forEach(s => {
+        s.phase += dt * 1.5;
+        ctx.fillStyle = `rgba(255,250,220,${0.3 + Math.abs(Math.sin(s.phase)) * 0.7})`;
+        ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // 繪製遠近透視雲石路徑
+      for (let i = stones.length - 1; i >= 0; i--) {
+        const st = stones[i];
+        const depth = i / (stones.length - 1); // 0 = 腳下, 1 = 最遠
+        const y = H * 0.72 - depth * (H * 0.50);
+        const spread = (1 - depth * 0.52);
+        const x = W / 2 + (st.side === 'left' ? -1 : 1) * (W * 0.16 * spread);
+        const rx = 74 * (1 - depth * 0.5);
+        const ry = 26 * (1 - depth * 0.5);
+
+        const isNext = (i === 1);
+        const color = st.side === 'left' ? '#38bdf8' : '#fde047';
+
+        if (isNext) {
+          const pulse = 1 + Math.sin(now * 0.008) * 0.12;
+          ctx.beginPath(); ctx.ellipse(x, y, rx * 1.35 * pulse, ry * 1.45 * pulse, 0, 0, Math.PI * 2);
+          ctx.fillStyle = st.side === 'left' ? 'rgba(56, 189, 248, 0.28)' : 'rgba(253, 224, 71, 0.28)';
+          ctx.fill();
+        }
+
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = isNext ? color : 'rgba(226, 232, 240, 0.85)';
+        ctx.fill();
+        ctx.lineWidth = isNext ? 4 : 2;
+        ctx.strokeStyle = '#ffffff'; ctx.stroke();
+
+        if (st.hasStar && i > 0) {
+          ctx.fillStyle = '#fef08a';
+          ctx.font = `${Math.round(24 * (1 - depth * 0.45))}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText('★', x, y - ry - 8);
+        }
+        if (isNext) {
+          ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(st.side === 'left' ? '下一步：左' : '下一步：右', x, y + 6);
+        }
+      }
+
+      // 繪製漫步發光小精靈（代表玩家）
+      playerX += (targetPlayerX - playerX) * Math.min(1, dt * 12);
+      bounceY *= Math.pow(0.08, dt);
+      const py = H * 0.67 + bounceY;
+      const pg = ctx.createRadialGradient(playerX, py, 6, playerX, py, 46);
+      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.5, '#4ade80'); pg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(playerX, py, 46, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(playerX, py, 18, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+
+      if (isResting && !isPaused) {
+        restLeft -= dt;
+        ctx.fillStyle = 'rgba(4, 8, 22, 0.65)'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#4ade80'; ctx.font = '900 30px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`深呼吸賞星中... ${Math.ceil(restLeft)} 秒`, W / 2, H * 0.45);
+        if (restLeft <= 0) { isResting = false; showToast('休息好了，繼續雲端漫步吧！'); }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
